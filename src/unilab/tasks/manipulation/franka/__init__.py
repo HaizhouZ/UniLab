@@ -12,5 +12,7 @@ registry.register_env_config("FrankaPickCubeVision", ManagerBasedRlEnvCfg)
 registry.register_env("FrankaPickCubeVision", make_manager_based_rl_env, sim_backend="mjwarp")
 registry.register_env_config("FrankaPickCubeState", ManagerBasedRlEnvCfg)
 registry.register_env("FrankaPickCubeState", make_manager_based_rl_env, sim_backend="mjwarp")
+registry.register_env_config("FrankaGraspCloth", ManagerBasedRlEnvCfg)
+registry.register_env("FrankaGraspCloth", make_manager_based_rl_env, sim_backend="enjade")
 
 __all__: list[str] = []

@@ -31,6 +31,7 @@ _SUPPORTED_UNILAB_BACKENDS = {
     "mtxwarp",
     "superdex",
     "drake",
+    "enjade",
     "isaacgym",
     "isaacsim",
 }
@@ -122,6 +123,8 @@ _TASK_ORDER = {
     "franka_pick_cube_state": 3,
     "franka_pick_cube_vision": 4,
     "franka_pick_cube_vision_privileged_critic": 5,
+    "franka_grasp_cloth": 6,
+    "wuji_grasp_ball": 7,
 }
 _TASK_LABELS = {
     "go2_joystick_flat": "Go2 joystick",
@@ -130,6 +133,8 @@ _TASK_LABELS = {
     "franka_pick_cube_state": "Franka pick cube (state)",
     "franka_pick_cube_vision": "Franka pick cube (vision)",
     "franka_pick_cube_vision_privileged_critic": "Franka pick cube (vision, privileged critic)",
+    "franka_grasp_cloth": "Franka grasp cloth",
+    "wuji_grasp_ball": "WujiHand grasp ball",
 }
 
 
@@ -319,7 +324,7 @@ def _is_tested(spec: EntrypointSpec, task_slug: str, backend: str, root: Path) -
             spec.entrypoint_id,
             task_slug,
         ) in _MAINTAINER_VALIDATED_NEWTON_ENTRYPOINT_TASKS
-    if backend == "drake":
+    if backend in {"drake", "enjade"}:
         # This scoped owner has config/contract/lifecycle coverage, but full
         # cross-platform training parity evidence has not been checked in.
         return False
@@ -422,6 +427,7 @@ def _backend_label(backend: str) -> str:
         "newton": "Newton",
         "superdex": "SuperDex",
         "drake": "Drake",
+        "enjade": "EnJade",
     }[backend]
 
 

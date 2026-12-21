@@ -2081,9 +2081,7 @@ class EntityData:
             cached = (
                 source.to(device=resolved, dtype=torch.float32)
                 if isinstance(source, torch.Tensor)
-                else torch.from_numpy(np.ascontiguousarray(source)).to(
-                    device=resolved, dtype=torch.float32
-                )
+                else torch.tensor(source, device=resolved, dtype=torch.float32)
             )
             self._default_joint_pos_tensor = cached
         return cached
@@ -2097,9 +2095,7 @@ class EntityData:
             cached = (
                 source.to(device=resolved, dtype=torch.float32)
                 if isinstance(source, torch.Tensor)
-                else torch.from_numpy(np.ascontiguousarray(source)).to(
-                    device=resolved, dtype=torch.float32
-                )
+                else torch.tensor(source, device=resolved, dtype=torch.float32)
             )
             self._default_joint_vel_tensor = cached
         return cached

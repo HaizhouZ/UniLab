@@ -1,0 +1,97 @@
+# @package _global_
+
+algo:
+  num_envs: 2
+  max_iterations: 1500
+  save_interval: 50
+  num_steps_per_env: 24
+  obs_groups:
+    actor: [actor]
+    critic: [actor]
+  actor:
+    hidden_dims: [128, 128]
+    obs_normalization: true
+    distribution_cfg:
+      init_std: 0.35
+  critic:
+    hidden_dims: [128, 128]
+    obs_normalization: true
+
+env:
+  scene:
+    model_file: cache/enjade/franka.npz
+    entities:
+      robot:
+        root_body_name: panda_link0
+        joint_names: &joints
+          - panda_joint1
+          - panda_joint2
+          - panda_joint3
+          - panda_joint4
+          - panda_joint5
+          - panda_joint6
+          - panda_joint7
+          - panda_finger_joint1
+          - panda_finger_joint2
+        actuator_names: *joints
+  sim_dt: 0.008333333333333333
+  ctrl_dt: 0.025
+  max_episode_seconds: 2.5
+  scale_rewards_by_dt: false
+  observations:
+    policy:
+      terms:
+        joint_pos:
+          func: unilab.envs.mdp.joint_pos_rel
+        joint_vel:
+          func: unilab.envs.mdp.joint_vel_rel
+        last_action:
+          func: unilab.envs.mdp.last_action
+          params: {action_name: joints}
+        object:
+          func: unilab.envs.mdp.builtin_sensor
+          params: {sensor_name: object, entity_name: robot}
+        first:
+          func: unilab.envs.mdp.builtin_sensor
+          params: {sensor_name: first, entity_name: robot}
+        second:
+          func: unilab.envs.mdp.builtin_sensor
+          params: {sensor_name: second, entity_name: robot}
+        edge:
+          func: unilab.envs.mdp.builtin_sensor
+          params: {sensor_name: edge, entity_name: robot}
+  actions:
+    joints:
+      _target_: unilab.tasks.manipulation.deformable_grasp.GraspActionCfg
+      entity_name: robot
+      actuator_names: [".*"]
+      use_default_offset: true
+      max_increment: 0.025
+      scale:
+        "panda_joint[26]": 1.15
+        "panda_joint[1357]": 0.4
+        panda_joint4: 0.25
+        "panda_finger_joint.*": 0.04
+      clip: {"panda_finger_joint.*": [0.0003, 0.04]}
+  events:
+    reset_scene:
+      func: unilab.envs.mdp.reset_scene_to_default
+      mode: reset
+  terminations:
+    time_out:
+      func: unilab.envs.mdp.time_out
+      time_out: true
+  metrics:
+    success:
+      func: unilab.tasks.manipulation.deformable_grasp.GraspSuccess
+      reduce: last
+      params: &goal {edge: true, radius: 0.004, height: 0.04}
+
+reward:
+  grasp:
+    func: unilab.tasks.manipulation.deformable_grasp.GraspReward
+    weight: 1.0
+    params: *goal
+  action_rate:
+    func: unilab.envs.mdp.action_rate_l2
+    weight: -0.002

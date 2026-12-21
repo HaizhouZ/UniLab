@@ -50,15 +50,16 @@ _SUPPORTED_SIM_BACKENDS = (
     "mtxwarp",
     "superdex",
     "drake",
+    "enjade",
     "isaacsim",
     "isaacgym",
 )
-# Drake and external-worker Isaac backends are explicit owner selections; never
+# Drake, EnJade and external-worker Isaac backends are explicit owner selections; never
 # use them as implicit fallback backends.
 _DEFAULT_SIM_BACKEND_ORDER: tuple[str, ...] = tuple(
     backend
     for backend in _SUPPORTED_SIM_BACKENDS
-    if backend not in {"drake", "isaacgym", "isaacsim"}
+    if backend not in {"drake", "enjade", "isaacgym", "isaacsim"}
 )
 _REGISTRY_MODULES_ATTR = "__unilab_registry_modules__"
 _DEFAULT_REGISTRY_PACKAGES = ("unilab.tasks",)

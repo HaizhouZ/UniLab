@@ -346,12 +346,25 @@ def test_generated_support_matrix_exposes_manager_owner_backends() -> None:
         "mtxwarp",
         "drake",
         "mjwarp",
+        "enjade",
         "newton",
         "superdex",
         "genesis",
         "isaacgym",
         "isaacsim",
     )
+
+
+def test_enjade_configuration_is_scoped_to_walk_and_grasp_ppo() -> None:
+    configured = {
+        (row.entrypoint_label, row.task_slug, row.cells["enjade"].level)
+        for row in build_support_rows(ROOT)
+        if row.cells["enjade"].level >= EvidenceLevel.CONFIGURED
+    }
+    assert configured == {
+        ("PPO (torch)", slug, EvidenceLevel.CONFIGURED)
+        for slug in ("g1_walk_flat", "franka_grasp_cloth", "wuji_grasp_ball")
+    }
 
 
 def test_drake_scoped_owner_stays_configured_until_training_validation() -> None:

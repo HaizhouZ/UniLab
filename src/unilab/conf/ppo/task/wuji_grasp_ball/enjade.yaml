@@ -1,0 +1,18 @@
+# @package _global_
+defaults:
+  - /task/wuji_grasp_ball/base
+  - _self_
+
+training:
+  task_name: WujiGraspBall
+  sim_backend: enjade
+  device: cuda:0
+  no_play: true
+
+env:
+  enjade_sweeps: 5
+  enjade_solver_inner: 10
+  enjade_sensors:
+    object: {kind: deformable, object: ball}
+    first: {kind: position, link: right_finger1_tip_link}
+    second: {kind: position, link: right_finger3_tip_link}

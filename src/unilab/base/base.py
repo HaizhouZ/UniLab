@@ -87,6 +87,9 @@ class EnvCfg:
     render_offset_mode: str = "grid"
     drake_backend_mode: str = "batch"
     drake_nthread: int = 0
+    enjade_sensors: dict[str, dict[str, Any]] | None = None
+    enjade_sweeps: int | None = None
+    enjade_solver_inner: int | None = None
     # SuperDex native robots are resolved through the local asset hub registry.
     # 0 selects affinity-aware native C++ scene batching.
     superdex_num_workers: int = 0

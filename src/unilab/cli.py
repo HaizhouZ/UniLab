@@ -26,6 +26,7 @@ SUPPORTED_SIMS = (
     "mtxwarp",
     "superdex",
     "drake",
+    "enjade",
     "isaacsim",
     "isaacgym",
 )
@@ -129,6 +130,12 @@ def _check_runtime_requirements(algo: str, sim: str) -> None:
             f"({', '.join(SUPPORTED_SIMS)}). Re-enabling it requires new UniSim "
             "capability, parity, and support-matrix evidence; see issue #1811."
         )
+    if sim == "enjade":
+        if find_spec("unisim.backend.enjade") is None or find_spec("enjade") is None:
+            raise SystemExit(
+                "sim=enjade requires the EnJade-enabled UniSim adapter and the EnJade CUDA SDK. "
+                "See docs/enjade.md for the G1 training setup."
+            )
     # The MuJoCo physics backend (unisim.backend.mujoco.backend) needs the
     # mjbatch native batch engine; plain `mujoco` can also arrive via
     # other extras (e.g. superdex), so gate on `mjbatch` here.
@@ -441,6 +448,10 @@ def build_command(
     else:
         normalized_live_mode = "none"
     live_viser_requested = normalized_live_mode == "viser"
+    if sim == "enjade" and (
+        normalized_live_mode != "none" or selected_mode not in {None, "auto", "none"}
+    ):
+        raise SystemExit("EnJade supports headless training and eval only. Use --render-mode none.")
     if (viser_mode_requested or live_viser_requested) and sim in VISER_UNSUPPORTED_SIMS:
         raise SystemExit(
             f"render mode 'viser' renders through the physics-state playback contract, "

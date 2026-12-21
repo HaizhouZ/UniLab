@@ -31,7 +31,7 @@ _CUDA_BACKEND_INT_DEVICE_FIELDS = {
     "isaacgym": "isaacgym_device_id",
     "isaacsim": "isaacsim_device_id",
 }
-SELECTIVE_TRACKED_BODY_BACKENDS = frozenset({"mujoco", "mjwarp"})
+SELECTIVE_TRACKED_BODY_BACKENDS = frozenset({"mujoco", "mjwarp", "enjade"})
 _EXTERNAL_WORKER_DEVICE_FIELDS = {
     "isaacgym": "isaacgym_device_id",
     "isaacsim": "isaacsim_device_id",
@@ -39,7 +39,7 @@ _EXTERNAL_WORKER_DEVICE_FIELDS = {
 
 
 def _requested_cuda_only_device(backend_type: str, kwargs: dict[str, Any]) -> str:
-    if backend_type == "mjwarp":
+    if backend_type in {"mjwarp", "enjade"}:
         return "cuda"
     if backend_type in {"mtxwarp", "newton"}:
         device = kwargs.get(f"{backend_type}_device")
@@ -260,6 +260,10 @@ def env_backend_kwargs(cfg: "EnvCfg") -> dict[str, Any]:
         "isaacsim_render_height": cfg.isaacsim_render_height,
         "superdex_execution_mode": cfg.superdex_execution_mode,
     }
+    for option in ("enjade_sensors", "enjade_sweeps", "enjade_solver_inner"):
+        value = getattr(cfg, option)
+        if value is not None:
+            result[option] = value
     if cfg.isaacsim_tensor_cuda_ipc:
         result["isaacsim_tensor_cuda_ipc"] = True
     if cfg.isaacsim_share_friction_materials:
@@ -365,10 +369,12 @@ def create_backend(
             kwargs["max_contact_constraints"] = gpu_max_contact_constraints
         if gpu_max_convexhull_pairs is not None:
             kwargs["max_convexhull_pairs"] = gpu_max_convexhull_pairs
-    if backend_type == "drake":
-        # unisim-core 1.4.2 dropped the Drake-branch filtering of MuJoCo
-        # root-body options; Drake derives root state from its own plant and
-        # DrakeBackend rejects the keywords.  Pop them at the owner boundary.
+    if backend_type == "enjade":
+        # EntityCfg contains Manager selectors. Physical entities and scene
+        # overrides are still validated by the adapter.
+        scene = replace(scene, entities={})
+    if backend_type in {"drake", "enjade"}:
+        # Both adapters derive their root from the native articulation.
         kwargs.pop("base_name", None)
         kwargs.pop("push_body_name", None)
     if tracked_body_names is not None and backend_type not in {

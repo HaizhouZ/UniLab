@@ -15,6 +15,16 @@ PyPI 版本变更与未发布变更；发布日期采用 PyPI 上传日期。完
 
 ## Unreleased / 未发布
 
+### Added / 新增
+
+- Added trajectory-free EnJade PPO tasks for grasping cloth with a Franka
+  arm and lifting a soft ball with a Wuji right hand.
+  新增无需参考轨迹的 EnJade PPO 任务，分别用 Franka 机械臂抓布和 Wuji 右手抓取软球。
+
+- Added headless G1WalkFlat PPO training on EnJade through UniSim, with
+  CUDA link and foot-contact observations and masked episode resets.
+  支持通过 UniSim 使用 EnJade 进行无渲染的 G1WalkFlat PPO 训练，包含 GPU 连杆观测、足底接触和按掩码重置。
+
 ### Changed / 变更
 
 - Raised the `unisim-core` floor to `~=2.12.0` across the base dependency and

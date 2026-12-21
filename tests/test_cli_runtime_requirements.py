@@ -88,6 +88,27 @@ def test_check_runtime_requirements_rejects_unusable_drake_batch(
         cli._check_runtime_requirements("ppo", "drake")
 
 
+def test_enjade_requires_both_runtime_and_adapter(monkeypatch) -> None:
+    for missing in ("enjade", "unisim.backend.enjade"):
+        monkeypatch.setattr(cli, "find_spec", lambda name: None if name == missing else object())
+        with pytest.raises(SystemExit, match="EnJade"):
+            cli._check_runtime_requirements("ppo", "enjade")
+
+
+def test_enjade_headless_eval_rejects_rendering(monkeypatch) -> None:
+    monkeypatch.setattr(cli, "_check_runtime_requirements", lambda *args: None)
+    for mode in ("interactive", "record", "viser"):
+        with pytest.raises(SystemExit, match="headless"):
+            cli.build_command(
+                mode="eval",
+                algo="ppo",
+                task="franka_grasp_cloth",
+                sim="enjade",
+                render_mode=mode,
+                overrides=[],
+            )
+
+
 def test_cli_backend_choices_are_tensor_manager_scope() -> None:
     assert cli.SUPPORTED_SIMS == (
         "mujoco",
@@ -98,6 +119,7 @@ def test_cli_backend_choices_are_tensor_manager_scope() -> None:
         "mtxwarp",
         "superdex",
         "drake",
+        "enjade",
         "isaacsim",
         "isaacgym",
     )

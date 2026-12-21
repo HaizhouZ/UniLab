@@ -45,6 +45,20 @@ class _FakeWarp:
         return self.selected
 
 
+def test_enjade_binds_only_the_first_visible_cuda_device(monkeypatch: pytest.MonkeyPatch) -> None:
+    selected: list[int] = []
+    monkeypatch.setattr(torch.cuda, "set_device", selected.append)
+    for device in ("cuda", "cuda:0"):
+        assert resolve_backend_process_device("enjade", device) == device
+        assert process_device.bind_backend_process_device("enjade", device) == "cuda:0"
+    for device in ("cpu", "cuda:1"):
+        with pytest.raises(ValueError, match="CUDA_VISIBLE_DEVICES"):
+            resolve_backend_process_device("enjade", device)
+        with pytest.raises(ValueError, match="CUDA_VISIBLE_DEVICES"):
+            process_device.bind_backend_process_device("enjade", device)
+    assert selected == [0, 0]
+
+
 def test_mjwarp_process_device_follows_rank_learner_device(monkeypatch: pytest.MonkeyPatch) -> None:
     warp = _FakeWarp()
     monkeypatch.setattr(

@@ -373,13 +373,15 @@ def canonicalize_collector_tensor_device(requested_device: str | None) -> str:
 def resolve_backend_process_device(backend_type: str, learner_device: str | None) -> str | None:
     backend = _normalize_backend(backend_type)
     if (
-        backend not in {"mjwarp", "mtxwarp", "newton", "genesis"}
+        backend not in {"mjwarp", "mtxwarp", "newton", "genesis", "enjade"}
         and backend not in _EXTERNAL_CUDA_IPC_BACKENDS
     ):
         return None
     if learner_device is None:
         raise ValueError(f"{backend} requires an explicit CUDA process device")
     resolved = str(learner_device).strip()
+    if backend == "enjade" and resolved not in {"cuda", "cuda:0"}:
+        raise ValueError("EnJade requires cuda:0. Select one GPU with CUDA_VISIBLE_DEVICES.")
     if resolved.split(":", 1)[0].lower() != "cuda":
         raise ValueError(
             f"{backend} requires a CUDA process device shared with its learner; got {resolved!r}"
@@ -462,6 +464,13 @@ def bind_backend_process_device(backend_type: str, resolved: str) -> str | None:
     reference.
     """
     backend = _normalize_backend(backend_type)
+    if backend == "enjade":
+        import torch
+
+        if resolved not in {"cuda", "cuda:0"}:
+            raise ValueError("EnJade requires cuda:0. Select one GPU with CUDA_VISIBLE_DEVICES.")
+        torch.cuda.set_device(0)
+        return "cuda:0"
     if backend == "newton":
         from unisim.backend.newton.runtime import bind_newton_process_device
 

@@ -1,0 +1,108 @@
+# @package _global_
+
+algo:
+  num_envs: 2
+  max_iterations: 1500
+  save_interval: 50
+  num_steps_per_env: 24
+  obs_groups:
+    actor: [actor]
+    critic: [actor]
+  actor:
+    hidden_dims: [128, 128]
+    obs_normalization: true
+    distribution_cfg:
+      init_std: 0.35
+  critic:
+    hidden_dims: [128, 128]
+    obs_normalization: true
+
+env:
+  scene:
+    model_file: cache/enjade/wuji.npz
+    entities:
+      robot:
+        root_body_name: right_palm_link
+        joint_names: &joints
+          - right_finger1_joint1
+          - right_finger1_joint2
+          - right_finger1_joint3
+          - right_finger1_joint4
+          - right_finger2_joint1
+          - right_finger2_joint2
+          - right_finger2_joint3
+          - right_finger2_joint4
+          - right_finger3_joint1
+          - right_finger3_joint2
+          - right_finger3_joint3
+          - right_finger3_joint4
+          - right_finger4_joint1
+          - right_finger4_joint2
+          - right_finger4_joint3
+          - right_finger4_joint4
+          - right_finger5_joint1
+          - right_finger5_joint2
+          - right_finger5_joint3
+          - right_finger5_joint4
+          - lift
+        actuator_names: *joints
+  sim_dt: 0.005
+  ctrl_dt: 0.025
+  max_episode_seconds: 2.45
+  scale_rewards_by_dt: false
+  observations:
+    policy:
+      terms:
+        joint_pos:
+          func: unilab.envs.mdp.joint_pos_rel
+        joint_vel:
+          func: unilab.envs.mdp.joint_vel_rel
+        last_action:
+          func: unilab.envs.mdp.last_action
+          params: {action_name: joints}
+        object:
+          func: unilab.envs.mdp.builtin_sensor
+          params: {sensor_name: object, entity_name: robot}
+        first:
+          func: unilab.envs.mdp.builtin_sensor
+          params: {sensor_name: first, entity_name: robot}
+        second:
+          func: unilab.envs.mdp.builtin_sensor
+          params: {sensor_name: second, entity_name: robot}
+  actions:
+    joints:
+      _target_: unilab.tasks.manipulation.deformable_grasp.GraspActionCfg
+      entity_name: robot
+      actuator_names: [".*"]
+      use_default_offset: true
+      max_increment: 0.025
+      scale: {"right_finger.*": 1.25, lift: 0.12}
+      clip:
+        lift: [-0.03, 0.15]
+        right_finger1_joint1: [0.048, 1.60]
+        right_finger1_joint2: [-0.13, 0.93]
+        "right_finger[2-5]_joint1": [-0.15, 1.5]
+        "right_finger[2-5]_joint2": [-0.35, 0.35]
+        "right_finger.*_joint[34]": [-0.45, 1.5]
+  events:
+    reset_scene:
+      func: unilab.envs.mdp.reset_scene_to_default
+      mode: reset
+  terminations:
+    time_out:
+      func: unilab.envs.mdp.time_out
+      time_out: true
+  metrics:
+    success:
+      func: unilab.tasks.manipulation.deformable_grasp.GraspSuccess
+      reduce: last
+      params: &goal {radius: 0.032, height: 0.04}
+
+reward:
+  grasp:
+    func: unilab.tasks.manipulation.deformable_grasp.GraspReward
+    weight: 1.0
+    params: *goal
+  action_rate:
+    func: unilab.envs.mdp.action_rate_l2
+    weight: -0.002
