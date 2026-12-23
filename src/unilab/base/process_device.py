@@ -309,8 +309,9 @@ def _apply_collector_tensor_device_auto(
 ) -> dict[str, Any]:
     """Resolve the ``auto`` collector-tensor request from the learner device.
 
-    A CUDA learner routes its rank-local (indexed) device string verbatim, a CPU
-    learner routes CPU, and a torch.mps learner retains the existing CPU mapping.
+    A CUDA learner routes its rank-local (indexed) device string verbatim. When
+    the backend supports a CPU carrier, a CPU learner routes CPU and a torch.mps
+    learner retains the existing CPU mapping.
     ``None`` leaves the mapping unchanged for callers that do not know the learner
     device yet.
     """
@@ -318,14 +319,10 @@ def _apply_collector_tensor_device_auto(
     if learner_device is None:
         return result
     device = str(learner_device).strip()
-    if device.lower() == "mps":
-        return result
-    if device.lower() == "cpu":
-        result["collector_tensor_device"] = "cpu"
+    if device.lower() == "mps" and "cpu" in profile.torch_devices:
         return result
     if not device or device.split(":", 1)[0].lower() != "cuda":
-        result["collector_tensor_device"] = "cpu"
-        return result
+        device = "cpu"
     try:
         validate_torch_device(
             profile.torch_devices, device, label="training.collector_tensor_device"

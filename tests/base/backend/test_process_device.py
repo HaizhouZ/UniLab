@@ -99,6 +99,27 @@ def test_libuipc_process_device_follows_rank_learner_device(
     assert selected == [3]
 
 
+def test_cuda_only_host_bridge_auto_rejects_cpu_carrier(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A native GPU solver can use a host bridge without declaring CPU carriers.
+    profile = dataclasses.replace(
+        process_device.get_tensor_platform_profiles()["mujoco"],
+        adapter="libuipc",
+        torch_devices=("cuda",),
+    )
+    monkeypatch.setattr(
+        process_device, "get_tensor_platform_profiles", lambda: {"libuipc": profile}
+    )
+    for device in ("cpu", "mps"):
+        with pytest.raises(ValueError, match="not supported"):
+            apply_collector_tensor_device_override(
+                {}, "libuipc", collector_tensor_device="auto", learner_device=device
+            )
+    routed = apply_collector_tensor_device_override(
+        {}, "libuipc", collector_tensor_device="auto", learner_device="cuda:3"
+    )
+    assert routed["collector_tensor_device"] == "cuda:3"
+
+
 @pytest.mark.parametrize("backend_type", ["mujoco", "motrix", "drake"])
 def test_host_or_backend_owned_devices_do_not_receive_runner_binding(backend_type: str) -> None:
     assert resolve_backend_process_device(backend_type, "cuda:2") is None

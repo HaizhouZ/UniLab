@@ -126,10 +126,10 @@ class ManagerBasedRlEnvCfg(EnvCfg):
     recorders: dict[str, RecorderTermCfg | None] = _manager_terms_field()
     reset_owners: dict[str, ResetOwnerCfg | None] = _manager_terms_field()
 
-    # HOST_BRIDGE physics remains CPU-authoritative. CPU is therefore the default;
-    # a training process may request accelerator Torch carriers shared with its
-    # learner. This selects public-manager carrier placement only; it is neither a
-    # physics-device claim nor a tensor/NumPy runtime compatibility switch.
+    # HOST_BRIDGE physics crosses an explicit host-staging boundary. CPU remains
+    # the default where the backend declares CPU carriers; a training process may
+    # request accelerator Torch carriers shared with its learner. This selects
+    # public-manager carrier placement independently of the solver device.
     collector_tensor_device: str | None = None
     seed: int | None = None
     is_finite_horizon: bool = False
@@ -1256,6 +1256,11 @@ class ManagerBasedRlEnv(TorchEnv):
                 f"{capabilities.execution!r}; expected HOST_BRIDGE or DEVICE_RESIDENT"
             )
         if requested_device is None:
+            if "cpu" not in capabilities.torch_devices:
+                raise ValueError(
+                    "Manager HOST_BRIDGE runtime requires an explicit collector_tensor_device; "
+                    f"accepted devices: {capabilities.torch_devices}"
+                )
             return torch.device("cpu")
         try:
             device = torch.device(requested_device)
