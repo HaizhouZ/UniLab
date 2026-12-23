@@ -56,8 +56,8 @@ class SceneCfg(_UniSimSceneCfg):
         if hasattr(self, "deformable_meshes"):
             from unisim.scene import DeformableMesh
 
-            deformables = []
-            for raw_mesh in self.deformable_meshes:
+            deformables: list[DeformableMesh] = []
+            for raw_mesh in getattr(self, "deformable_meshes"):
                 if isinstance(raw_mesh, DeformableMesh):
                     deformables.append(raw_mesh)
                 elif isinstance(raw_mesh, Mapping):
