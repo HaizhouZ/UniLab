@@ -70,7 +70,10 @@ def test_soft_gripper_manager_rollout_node_force_and_selected_reset() -> None:
         result = env.step(torch.zeros((2, 3), device=env.device))
         assert torch.isfinite(result.obs["obs"]).all()
         assert torch.isfinite(result.reward).all()
-        before = env.backend.get_deformable_views("object")["positions"].clone()
+        updated = env.backend.get_deformable_views("object")
+        assert updated["positions"].data_ptr() == state["positions"].data_ptr()
+        assert updated["velocities"].data_ptr() == state["velocities"].data_ptr()
+        before = updated["positions"].clone()
         assert not torch.equal(before[0], before[1])
 
         env.reset(env_ids=torch.tensor([0], device=env.device))
