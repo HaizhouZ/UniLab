@@ -65,14 +65,28 @@ def test_soft_gripper_manager_rollout_and_selected_reset(backend: str) -> None:
         num_envs=2,
     )
     try:
+
+        def node_snapshot():
+            # Do not retain borrowed CUDA IPC view owners across env.close().
+            state = env.backend.get_deformable_views("object", device=env.device)
+            assert state["positions"].is_cuda and state["velocities"].is_cuda
+            return state["positions"].clone(), {
+                name: value.data_ptr() for name, value in state.items()
+            }
+
         obs, _ = env.reset(seed=123)
         env.set_episode_length_buf(torch.zeros(2, dtype=torch.long, device=env.device))
         assert obs["obs"].shape == (2, 30)
         assert torch.isfinite(obs["obs"]).all()
-        state = env.backend.get_deformable_views("object", device=env.device)
-        initial = state["positions"].clone()
+        initial, addresses = node_snapshot()
         assert initial.shape == (2, 4, 3)
-        assert initial.is_cuda and state["velocities"].is_cuda
+        rigid_initial = {
+            name: value.clone()
+            for name, value in env.backend.get_state_views(("qpos", "qvel")).items()
+        }
+        widths = env.backend.get_public_state_widths()
+        assert rigid_initial["qpos"].shape == (2, widths.nq)
+        assert rigid_initial["qvel"].shape == (2, widths.nv)
 
         capabilities = env.backend.get_deformable_capabilities()
         force_support = capabilities.get("deformable.force.tensor").support
@@ -89,18 +103,30 @@ def test_soft_gripper_manager_rollout_and_selected_reset(backend: str) -> None:
             env.backend.set_deformable_state_tensor(
                 "object", torch.tensor([1], device=env.device), initial[1:], velocities
             )
-        result = env.step(torch.zeros((2, 3), device=env.device))
+        actions = torch.zeros((2, 3), device=env.device)
+        actions[1] = 0.5
+        result = env.step(actions)
         assert torch.isfinite(result.obs["obs"]).all()
         assert torch.isfinite(result.reward).all()
-        updated = env.backend.get_deformable_views("object")
-        assert updated["positions"].data_ptr() == state["positions"].data_ptr()
-        assert updated["velocities"].data_ptr() == state["velocities"].data_ptr()
-        before = updated["positions"].clone()
+        before, updated_addresses = node_snapshot()
+        assert updated_addresses == addresses
         assert not torch.equal(before[0], before[1])
+        rigid_before = {
+            name: value.clone()
+            for name, value in env.backend.get_state_views(("qpos", "qvel")).items()
+        }
+        assert not torch.equal(rigid_before["qpos"][1], rigid_initial["qpos"][1])
 
         env.reset(env_ids=torch.tensor([0], device=env.device))
-        after = env.backend.get_deformable_views("object")["positions"]
+        after, _ = node_snapshot()
         torch.testing.assert_close(after[0], initial[0])
         torch.testing.assert_close(after[1], before[1])
+        rigid_after = {
+            name: value.clone()
+            for name, value in env.backend.get_state_views(("qpos", "qvel")).items()
+        }
+        for name, value in rigid_after.items():
+            torch.testing.assert_close(value[0], rigid_initial[name][0])
+            torch.testing.assert_close(value[1], rigid_before[name][1])
     finally:
         env.close()
