@@ -407,13 +407,14 @@ def create_backend(
             raise ValueError("tracked_body_names must contain non-empty body names")
         if len(set(names)) != len(names):
             raise ValueError(f"tracked_body_names must be unique: {names}")
-    # Newton reconstructs body state from its compiled articulation and does
-    # not accept MuJoCo's synthetic body-sensor injection.  Keep this
+    # Newton and libuipc reconstruct body state from native articulation
+    # geometry and do not accept MuJoCo's synthetic body-sensor injection. Keep this
     # capability translation at the owner/backend boundary so env code remains
     # backend-agnostic.
     kwargs["body_state_required"] = body_state_required and backend_type not in {
         "newton",
         "superdex",
+        "libuipc",
     }
     if tracked_body_names is not None and backend_type in SELECTIVE_TRACKED_BODY_BACKENDS:
         kwargs["tracked_body_names"] = tracked_body_names
