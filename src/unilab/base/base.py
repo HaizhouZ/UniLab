@@ -137,6 +137,8 @@ class EnvCfg:
     newton_njmax: Optional[int] = None
     newton_capacity_check_steps: int = 1
     newton_use_cuda_graph: bool = True
+    # libuipc selects the CUDA solver device before materializing its world.
+    libuipc_device_id: Optional[int] = None
     # IsaacGym Preview 4 runs in an external Python 3.8 worker.
     isaacgym_device_id: Optional[int] = None
     isaacgym_worker_timeout_s: Optional[float] = None
@@ -326,6 +328,15 @@ class EnvCfg:
             raise ValueError(
                 "isaacsim_device_id must be a non-negative integer or None, "
                 f"got {self.isaacsim_device_id!r}"
+            )
+        if self.libuipc_device_id is not None and (
+            isinstance(self.libuipc_device_id, bool)
+            or not isinstance(self.libuipc_device_id, int)
+            or self.libuipc_device_id < 0
+        ):
+            raise ValueError(
+                "libuipc_device_id must be a non-negative integer or None, "
+                f"got {self.libuipc_device_id!r}"
             )
         if self.isaacsim_worker_timeout_s is not None and (
             not isinstance(self.isaacsim_worker_timeout_s, (int, float))

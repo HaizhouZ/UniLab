@@ -95,6 +95,12 @@ def test_enjade_requires_both_runtime_and_adapter(monkeypatch) -> None:
             cli._check_runtime_requirements("ppo", "enjade")
 
 
+def test_libuipc_requires_cuda_sdk(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli, "find_spec", lambda name: None if name == "uipc" else object())
+    with pytest.raises(SystemExit, match="pyuipc SDK"):
+        cli._check_runtime_requirements("ppo", "libuipc")
+
+
 def test_enjade_headless_eval_rejects_rendering(monkeypatch) -> None:
     monkeypatch.setattr(cli, "_check_runtime_requirements", lambda *args: None)
     for mode in ("interactive", "record", "viser"):
@@ -120,6 +126,7 @@ def test_cli_backend_choices_are_tensor_manager_scope() -> None:
         "superdex",
         "drake",
         "enjade",
+        "libuipc",
         "isaacsim",
         "isaacgym",
     )

@@ -9,6 +9,7 @@ import torch
 from hydra import compose, initialize_config_dir
 
 from unilab.base import registry
+from unilab.base.backend_factory import env_backend_kwargs
 from unilab.base.config_adapter import EnvConfigAdapter
 from unilab.base.config_materialization import apply_cfg_overrides
 from unilab.envs import ManagerBasedRlEnvCfg
@@ -21,7 +22,7 @@ def _owner_config(backend: str):
         return compose("config", overrides=[f"task=soft_gripper_lift/{backend}"])
 
 
-@pytest.mark.parametrize("backend", ["newton", "isaacsim"])
+@pytest.mark.parametrize("backend", ["newton", "isaacsim", "libuipc"])
 def test_deformable_meshes_materialize_from_hydra(backend: str) -> None:
     from unisim.scene import DeformableMesh
 
@@ -38,12 +39,16 @@ def test_deformable_meshes_materialize_from_hydra(backend: str) -> None:
     assert mesh.vertices.shape == (4, 3)
     assert mesh.elements.shape == (1, 4)
     assert not mesh.vertices.flags.writeable
+    if backend == "libuipc":
+        assert env_cfg.libuipc_device_id == 0
+        assert env_cfg.collector_tensor_device == "cuda:0"
+        assert env_backend_kwargs(env_cfg)["libuipc_device_id"] == 0
     apply_cfg_overrides(scene, {"deformable_meshes": []})
     assert scene.deformable_meshes == ()
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("backend", ["newton", "isaacsim"])
+@pytest.mark.parametrize("backend", ["newton", "isaacsim", "libuipc"])
 def test_soft_gripper_manager_rollout_and_selected_reset(backend: str) -> None:
     from unisim.capabilities import SupportLevel
 
@@ -51,11 +56,13 @@ def test_soft_gripper_manager_rollout_and_selected_reset(backend: str) -> None:
         pytest.skip("Coupled simulation requires a CUDA GPU")
     if backend == "newton":
         pytest.importorskip("newton")
-    else:
+    elif backend == "isaacsim":
         from unisim.backend.isaacsim.dependencies import isaacsim_runtime_available
 
         if not isaacsim_runtime_available():
             pytest.skip("Isaac Sim external worker is unavailable")
+    else:
+        pytest.importorskip("uipc")
     registry.ensure_registries()
     cfg = _owner_config(backend)
     env = registry.make(

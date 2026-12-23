@@ -73,6 +73,8 @@ def test_host_bridge_backends_do_not_require_torch_cuda(
         ("newton", {"newton_device": "cuda:0"}, "hip", "ROCm/HIP"),
         ("isaacgym", {"isaacgym_device_id": 0}, "hip", "ROCm/HIP"),
         ("isaacsim", {"isaacsim_device_id": 0}, "hip", "ROCm/HIP"),
+        ("libuipc", {"libuipc_device_id": 0}, "hip", "ROCm/HIP"),
+        ("libuipc", {"libuipc_device_id": 0}, "unavailable", "unavailable"),
         ("mjwarp", {}, "unavailable", "unavailable"),
         ("newton", {"newton_device": "cuda:2"}, "valid", "out of range"),
         ("newton", {"newton_device": "cuda:not-an-index"}, "valid", "not supported"),

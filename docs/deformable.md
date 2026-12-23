@@ -24,6 +24,16 @@ uv run --no-sync train --algo ppo --task soft_gripper_lift --sim isaacsim \
 
 The Isaac owner enables CUDA IPC for device-resident rigid and deformable observations. Native nodal force control is available on Newton; Isaac Sim publishes deformable state into GPU IPC buffers and supports selected nodal state commits.
 
+The libuipc owner uses the CUDA-enabled `pyuipc` runtime in the UniLab Python environment. The GPU solver and policy communicate through an explicit packed host bridge that publishes stable CUDA observation buffers. Install the optional runtime and run the same task with:
+
+```bash
+uv pip install pyuipc==1.0.1
+uv run --no-sync train --algo ppo --task soft_gripper_lift --sim libuipc \
+  algo.num_envs=2 algo.max_iterations=1
+```
+
+The owner selects a CUDA learner and routes its rank-local device to the libuipc engine. Native solver-memory aliasing is a separate capability from the stable public CUDA state buffers.
+
 ## Local training validation
 
 Both owners completed a PPO rollout and optimizer update on an NVIDIA RTX 4090 with Python 3.12 and locked PyTorch 2.14.0+cu130. Newton 1.5.1 collected 256 steps using 32 environments. Isaac Sim 5.1 with IsaacLab 2.3 collected 64 steps using eight environments and a separate Python 3.11 worker. Each run saved `model_0.pt` and local TensorBoard events. The two-environment Manager smoke tests also verified device-view address stability and selected rigid/deformable reset isolation.

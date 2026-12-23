@@ -32,6 +32,7 @@ _SUPPORTED_UNILAB_BACKENDS = {
     "superdex",
     "drake",
     "enjade",
+    "libuipc",
     "isaacgym",
     "isaacsim",
 }
@@ -324,7 +325,7 @@ def _is_tested(spec: EntrypointSpec, task_slug: str, backend: str, root: Path) -
             spec.entrypoint_id,
             task_slug,
         ) in _MAINTAINER_VALIDATED_NEWTON_ENTRYPOINT_TASKS
-    if backend in {"drake", "enjade"}:
+    if backend in {"drake", "enjade", "libuipc"}:
         # This scoped owner has config/contract/lifecycle coverage, but full
         # cross-platform training parity evidence has not been checked in.
         return False
@@ -428,6 +429,7 @@ def _backend_label(backend: str) -> str:
         "superdex": "SuperDex",
         "drake": "Drake",
         "enjade": "EnJade",
+        "libuipc": "libuipc",
     }[backend]
 
 

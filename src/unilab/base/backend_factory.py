@@ -30,6 +30,7 @@ _CUDA_BACKEND_INT_DEVICE_FIELDS = {
     "genesis": "genesis_device_id",
     "isaacgym": "isaacgym_device_id",
     "isaacsim": "isaacsim_device_id",
+    "libuipc": "libuipc_device_id",
 }
 SELECTIVE_TRACKED_BODY_BACKENDS = frozenset({"mujoco", "mjwarp", "enjade"})
 _EXTERNAL_WORKER_DEVICE_FIELDS = {
@@ -55,8 +56,12 @@ def _requested_cuda_only_device(backend_type: str, kwargs: dict[str, Any]) -> st
     device_id = kwargs.get(field)
     if device_id is None:
         # Genesis follows its current/default process device when unset. Isaac
-        # workers default their payload to ordinal zero.
-        return "cuda:0" if backend_type in _EXTERNAL_WORKER_DEVICE_FIELDS else "cuda"
+        # workers and the libuipc native engine default to ordinal zero.
+        return (
+            "cuda:0"
+            if backend_type in _EXTERNAL_WORKER_DEVICE_FIELDS or backend_type == "libuipc"
+            else "cuda"
+        )
     if isinstance(device_id, bool) or not isinstance(device_id, int) or device_id < 0:
         raise ValueError(f"{field} must be a non-negative integer or None, got {device_id!r}")
     return f"cuda:{device_id}"
@@ -119,7 +124,10 @@ def _validate_cuda_only_backend_platform(backend_type: str, kwargs: dict[str, An
     """
 
     profile = get_tensor_platform_profiles().get(unisim_adapter_name(backend_type))
-    if profile is None or profile.execution is not TensorExecution.DEVICE_RESIDENT:
+    if profile is None or (
+        profile.execution is not TensorExecution.DEVICE_RESIDENT
+        and profile.torch_devices != ("cuda",)
+    ):
         return
 
     try:
@@ -275,6 +283,8 @@ def env_backend_kwargs(cfg: "EnvCfg") -> dict[str, Any]:
     # its own device.
     if cfg.genesis_device_id is not None:
         result["genesis_device_id"] = cfg.genesis_device_id
+    if cfg.libuipc_device_id is not None:
+        result["libuipc_device_id"] = cfg.libuipc_device_id
     result["newton_use_cuda_graph"] = cfg.newton_use_cuda_graph
     # MJWarp finite validation derives from the env's single validation
     # strictness (``finite_validation_mode``); the removed ``mjwarp_*``

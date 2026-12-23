@@ -27,6 +27,7 @@ SUPPORTED_SIMS = (
     "superdex",
     "drake",
     "enjade",
+    "libuipc",
     "isaacsim",
     "isaacgym",
 )
@@ -135,6 +136,14 @@ def _check_runtime_requirements(algo: str, sim: str) -> None:
             raise SystemExit(
                 "sim=enjade requires the EnJade-enabled UniSim adapter and the EnJade CUDA SDK. "
                 "See docs/enjade.md for the G1 training setup."
+            )
+    if sim == "libuipc":
+        from unisim.capabilities.inventory import get_tensor_platform_profiles
+
+        if "libuipc" not in get_tensor_platform_profiles() or find_spec("uipc") is None:
+            raise SystemExit(
+                "sim=libuipc requires the coupled UniSim adapter and the optional CUDA-enabled "
+                "pyuipc SDK in the UniLab Python environment."
             )
     # The MuJoCo physics backend (unisim.backend.mujoco.backend) needs the
     # mjbatch native batch engine; plain `mujoco` can also arrive via

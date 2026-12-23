@@ -84,12 +84,29 @@ def test_newton_process_device_follows_rank_learner_device(monkeypatch: pytest.M
     assert warp.set_calls == ["cuda:3"]
 
 
+def test_libuipc_process_device_follows_rank_learner_device(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    selected: list[int] = []
+    monkeypatch.setattr(torch.cuda, "set_device", selected.append)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "device_count", lambda: 4)
+    assert configure_backend_process_device("libuipc", "cuda:3") == "cuda:3"
+    with pytest.raises(ValueError, match="available CUDA process device"):
+        configure_backend_process_device("libuipc", "cuda:4")
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "3")
+    assert resolve_backend_env_device_id("libuipc", learner_device="cuda:0") == 0
+    assert selected == [3]
+
+
 @pytest.mark.parametrize("backend_type", ["mujoco", "motrix", "drake"])
 def test_host_or_backend_owned_devices_do_not_receive_runner_binding(backend_type: str) -> None:
     assert resolve_backend_process_device(backend_type, "cuda:2") is None
 
 
-@pytest.mark.parametrize("backend_type", ["mjwarp", "mtxwarp", "newton", "isaacgym", "isaacsim"])
+@pytest.mark.parametrize(
+    "backend_type", ["mjwarp", "mtxwarp", "newton", "isaacgym", "isaacsim", "libuipc"]
+)
 @pytest.mark.parametrize("device", [None, "cpu", "mps", "xpu:1"])
 def test_bound_process_device_fails_closed_without_cuda(
     backend_type: str, device: str | None

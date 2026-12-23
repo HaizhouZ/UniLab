@@ -17,6 +17,10 @@ PyPI 版本变更与未发布变更；发布日期采用 PyPI 上传日期。完
 
 ### Added / 新增
 
+- Added the `SoftGripperLift` libuipc PPO owner using native GPU simulation and
+  the packed CUDA/host transfer lifecycle through UniSim.
+  新增基于 libuipc 的 `SoftGripperLift` PPO 任务，通过 UniSim 使用 GPU 求解器与打包的 CUDA/主机传输生命周期。
+
 - Added the portable `SoftGripperLift` Manager-Based PPO task on Newton and Isaac Sim,
   with Hydra-authored deformable meshes, device-resident node observations,
   and selected rigid/deformable episode resets through UniSim.

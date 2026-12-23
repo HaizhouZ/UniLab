@@ -32,6 +32,7 @@ BACKEND_ENV_DEVICE_FIELDS: dict[str, str] = {
     "isaacgym": "isaacgym_device_id",
     "isaacsim": "isaacsim_device_id",
     "genesis": "genesis_device_id",
+    "libuipc": "libuipc_device_id",
 }
 
 
@@ -373,7 +374,7 @@ def canonicalize_collector_tensor_device(requested_device: str | None) -> str:
 def resolve_backend_process_device(backend_type: str, learner_device: str | None) -> str | None:
     backend = _normalize_backend(backend_type)
     if (
-        backend not in {"mjwarp", "mtxwarp", "newton", "genesis", "enjade"}
+        backend not in {"mjwarp", "mtxwarp", "newton", "genesis", "enjade", "libuipc"}
         and backend not in _EXTERNAL_CUDA_IPC_BACKENDS
     ):
         return None
@@ -475,6 +476,14 @@ def bind_backend_process_device(backend_type: str, resolved: str) -> str | None:
         from unisim.backend.newton.runtime import bind_newton_process_device
 
         return cast(str | None, bind_newton_process_device(resolved))
+    if backend == "libuipc":
+        import torch
+
+        index = _cuda_device_index(resolved)
+        if index is None or not torch.cuda.is_available() or index >= torch.cuda.device_count():
+            raise ValueError(f"libuipc requires an available CUDA process device, got {resolved!r}")
+        torch.cuda.set_device(index)
+        return f"cuda:{index}"
     if backend == "mjwarp":
         from unisim.backend.mjwarp.runtime import bind_mjwarp_process_device
 
