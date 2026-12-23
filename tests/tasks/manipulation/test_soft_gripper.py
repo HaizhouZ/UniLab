@@ -97,8 +97,16 @@ def test_soft_gripper_manager_rollout_and_selected_reset(backend: str) -> None:
 
         capabilities = env.backend.get_deformable_capabilities()
         force_support = capabilities.get("deformable.force.tensor").support
-        if backend == "newton":
+        if backend in {"newton", "libuipc"}:
             assert force_support is SupportLevel.EXACT
+        host_plan = None
+        if backend == "libuipc":
+            assert capabilities.get("deformable.state.alias").support is SupportLevel.UNSUPPORTED
+            read_plan = env.scene.read_plan
+            assert read_plan is not None
+            host_plan = read_plan.host_plan
+            assert host_plan is not None
+            transfers_before = host_plan.transfer_stats
         if force_support is SupportLevel.EXACT:
             forces = torch.zeros_like(initial)
             forces[1, :, 2] = 0.1
@@ -115,6 +123,10 @@ def test_soft_gripper_manager_rollout_and_selected_reset(backend: str) -> None:
         result = env.step(actions)
         assert torch.isfinite(result.obs["obs"]).all()
         assert torch.isfinite(result.reward).all()
+        if host_plan is not None:
+            transfers_after = host_plan.transfer_stats
+            assert transfers_after["d2h_count"] > transfers_before["d2h_count"]
+            assert transfers_after["d2d_count"] > transfers_before["d2d_count"]
         before, updated_addresses = node_snapshot()
         assert updated_addresses == addresses
         assert not torch.equal(before[0], before[1])
