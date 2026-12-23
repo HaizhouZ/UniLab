@@ -16,15 +16,16 @@ from unilab.envs import ManagerBasedRlEnvCfg
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def _owner_config():
+def _owner_config(backend: str):
     with initialize_config_dir(config_dir=str(ROOT / "src/unilab/conf/ppo"), version_base="1.3"):
-        return compose("config", overrides=["task=soft_gripper_lift/newton"])
+        return compose("config", overrides=[f"task=soft_gripper_lift/{backend}"])
 
 
-def test_deformable_meshes_materialize_from_hydra() -> None:
+@pytest.mark.parametrize("backend", ["newton", "isaacsim"])
+def test_deformable_meshes_materialize_from_hydra(backend: str) -> None:
     from unisim.scene import DeformableMesh
 
-    cfg = _owner_config()
+    cfg = _owner_config(backend)
     env_cfg = ManagerBasedRlEnvCfg()
     overrides = EnvConfigAdapter(cfg, root_dir=ROOT).build_task_env_cfg_override()
     apply_cfg_overrides(env_cfg, overrides)
@@ -42,15 +43,24 @@ def test_deformable_meshes_materialize_from_hydra() -> None:
 
 
 @pytest.mark.slow
-def test_soft_gripper_manager_rollout_node_force_and_selected_reset() -> None:
-    pytest.importorskip("newton")
+@pytest.mark.parametrize("backend", ["newton", "isaacsim"])
+def test_soft_gripper_manager_rollout_and_selected_reset(backend: str) -> None:
+    from unisim.capabilities import SupportLevel
+
     if not torch.cuda.is_available():
-        pytest.skip("Newton coupled simulation requires a CUDA GPU")
+        pytest.skip("Coupled simulation requires a CUDA GPU")
+    if backend == "newton":
+        pytest.importorskip("newton")
+    else:
+        from unisim.backend.isaacsim.dependencies import isaacsim_runtime_available
+
+        if not isaacsim_runtime_available():
+            pytest.skip("Isaac Sim external worker is unavailable")
     registry.ensure_registries()
-    cfg = _owner_config()
+    cfg = _owner_config(backend)
     env = registry.make(
         cfg.training.task_name,
-        sim_backend="newton",
+        sim_backend=backend,
         env_cfg_override=EnvConfigAdapter(cfg, root_dir=ROOT).build_task_env_cfg_override(),
         num_envs=2,
     )
@@ -64,9 +74,21 @@ def test_soft_gripper_manager_rollout_node_force_and_selected_reset() -> None:
         assert initial.shape == (2, 4, 3)
         assert initial.is_cuda and state["velocities"].is_cuda
 
-        forces = torch.zeros_like(initial)
-        forces[1, :, 2] = 0.1
-        env.backend.set_deformable_force_tensor("object", forces)
+        capabilities = env.backend.get_deformable_capabilities()
+        force_support = capabilities.get("deformable.force.tensor").support
+        if backend == "newton":
+            assert force_support is SupportLevel.EXACT
+        if force_support is SupportLevel.EXACT:
+            forces = torch.zeros_like(initial)
+            forces[1, :, 2] = 0.1
+            env.backend.set_deformable_force_tensor("object", forces)
+        else:
+            # PhysX 5.1 supports nodal state commits but no tensor nodal loads.
+            velocities = torch.zeros_like(initial[1:])
+            velocities[..., 2] = 0.2
+            env.backend.set_deformable_state_tensor(
+                "object", torch.tensor([1], device=env.device), initial[1:], velocities
+            )
         result = env.step(torch.zeros((2, 3), device=env.device))
         assert torch.isfinite(result.obs["obs"]).all()
         assert torch.isfinite(result.reward).all()
