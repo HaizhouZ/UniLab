@@ -22,6 +22,7 @@ from unilab.base.process_device import (
 )
 from unilab.base.run_control import RunComplete
 from unilab.interruption import graceful_keyboard_interrupt
+from unilab.process_context import visible_cuda_entries
 from unilab.rl import (
     UNILAB_DP_LOG_DIR,
     RslRlVecEnvAdapter,
@@ -37,6 +38,7 @@ from unilab.rl import (
     resolve_rsl_rl_device,
     rsl_rl_single_process_topology,
 )
+from unilab.rl.runtime.distributed.context import selected_visible_entries
 from unilab.rl.runtime.tf32 import apply_tf32_matmul_from_cfg
 from unilab.training import (
     algo_config_dict,
@@ -387,6 +389,15 @@ def main(cfg: DictConfig) -> None:
     rank = current_torch_distributed_rank()
     local_rank = current_torch_distributed_local_rank()
     world_size = current_torch_distributed_world_size()
+    entries = visible_cuda_entries()
+    # Only an unranked parent may launch. Rank zero is also a real worker.
+    launch = (
+        world_size == 1
+        and len(entries) > 1
+        and not any(key in os.environ for key in ("LOCAL_RANK", "RANK", "WORLD_SIZE"))
+    )
+    if launch:
+        world_size = len(entries)
     configured_device = OmegaConf.select(cfg, "training.device", default=None)
 
     if rank < 0 or rank >= world_size:
@@ -399,9 +410,7 @@ def main(cfg: DictConfig) -> None:
     validate_ppo_run_completion_topology(cfg, world_size=world_size)
     reject_removed_ppo_resume_keys(cfg)
 
-    if world_size > 1 and os.environ.get("LOCAL_RANK") == "0":
-        # A launcher parent invokes this branch once. World size comes from the
-        # torchrun environment; selected parent visibility has one entry/rank.
+    if launch:
         launch_torchrun_workers(
             world_size=world_size,
             script_path=Path(__file__),
@@ -420,6 +429,16 @@ def main(cfg: DictConfig) -> None:
             "training.log_dir explicitly or use the launcher"
         )
 
+    if world_size > 1:
+        if not 0 <= local_rank < world_size:
+            raise ValueError(f"Invalid LOCAL_RANK={local_rank} for WORLD_SIZE={world_size}")
+        if len(entries) != 1:
+            selected = selected_visible_entries(world_size=world_size)
+            os.environ["CUDA_VISIBLE_DEVICES"] = selected[local_rank]
+        # RSL-RL checks the local ordinal. Global RANK still owns sync and seeds.
+        os.environ["LOCAL_RANK"] = "0"
+        local_rank = 0
+
     # Genesis/Quadrants binds the first CUDA_VISIBLE_DEVICES entry, and even
     # torch.cuda.is_available() latches the variable in the CUDA runtime, so
     # the pin must precede registry bootstrap and device auto-detection
@@ -428,14 +447,6 @@ def main(cfg: DictConfig) -> None:
         str(cfg.training.sim_backend),
         learner_device=str(configured_device) if configured_device is not None else None,
     )
-
-    if pinned_device is not None and world_size > 1:
-        # rsl_rl's multi-GPU guard expects device == cuda:{LOCAL_RANK}.  Inside
-        # the pinned single-device namespace the rank-local index is 0, so
-        # adopt it for downstream consumers (parameter sync keeps using the
-        # unchanged global RANK/WORLD_SIZE).
-        os.environ["LOCAL_RANK"] = "0"
-        local_rank = 0
 
     ensure_registries()
     apply_rsl_rl_rank_seed(cfg, rank)

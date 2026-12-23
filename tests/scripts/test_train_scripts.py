@@ -3728,3 +3728,40 @@ def test_train_rsl_rl_play_report_is_skipped_when_it_cannot_be_collected_or_stor
     assert "Episode report: 10 episode terminations in 5 steps" in output
     assert "WARNING: episode report file failed; continuing" in output
     assert "Episode report written to" not in output
+
+
+def test_ppo_parent_launches_one_worker_per_visible_device(monkeypatch):
+    mod = _train_rsl_rl(monkeypatch)
+    cfg = _ppo_cfg(["task=g1_walk_flat/mujoco"])
+    for key in ("LOCAL_RANK", "RANK", "WORLD_SIZE", "UNILAB_DP_LOG_DIR"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "GPU-b,GPU-a")
+    launch = MagicMock()
+    monkeypatch.setattr(mod, "launch_torchrun_workers", launch)
+    mod.main(cfg)
+    launch.assert_called_once()
+    assert launch.call_args.kwargs["world_size"] == 2
+
+
+@pytest.mark.parametrize(
+    ("rank", "mask", "expected"), [(0, "3,1", "3"), (1, "3,1", "1"), (1, "GPU-x", "GPU-x")]
+)
+def test_ppo_worker_pins_before_cuda_without_relaunch(monkeypatch, rank, mask, expected):
+    mod = _train_rsl_rl(monkeypatch)
+    cfg = _ppo_cfg(["task=g1_walk_flat/mujoco"])
+    for key, value in {
+        "RANK": str(rank),
+        "LOCAL_RANK": str(rank),
+        "WORLD_SIZE": "2",
+        "UNILAB_DP_LOG_DIR": "shared",
+        "CUDA_VISIBLE_DEVICES": mask,
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(mod, "launch_torchrun_workers", lambda **kw: pytest.fail("nested launch"))
+    monkeypatch.setattr(mod, "ensure_registries", MagicMock(side_effect=RuntimeError("bootstrap")))
+    with pytest.raises(RuntimeError, match="bootstrap"):
+        mod.main(cfg)
+    assert os.environ["CUDA_VISIBLE_DEVICES"] == expected
+    assert os.environ["LOCAL_RANK"] == "0"
+    assert os.environ["RANK"] == str(rank)
+    assert os.environ["WORLD_SIZE"] == "2"
