@@ -13,6 +13,7 @@ __unilab_registry_modules__ = (
     "unilab.tasks.locomotion.g1",
     "unilab.tasks.manipulation.franka",
     "unilab.tasks.manipulation.wuji",
+    "unilab.tasks.manipulation.soft_gripper",
     "unilab.tasks.motion_tracking.g1",
 )
 
@@ -25,6 +26,7 @@ PRODUCTION_TASK_NAMES = frozenset(
         "FrankaPickCubeState",
         "FrankaGraspCloth",
         "WujiGraspBall",
+        "SoftGripperLift",
     }
 )
 

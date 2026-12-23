@@ -1,0 +1,81 @@
+"""Validate the portable deformable declaration and native Manager rollout."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import torch
+from hydra import compose, initialize_config_dir
+
+from unilab.base import registry
+from unilab.base.config_adapter import EnvConfigAdapter
+from unilab.base.config_materialization import apply_cfg_overrides
+from unilab.envs import ManagerBasedRlEnvCfg
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def _owner_config():
+    with initialize_config_dir(config_dir=str(ROOT / "src/unilab/conf/ppo"), version_base="1.3"):
+        return compose("config", overrides=["task=soft_gripper_lift/newton"])
+
+
+def test_deformable_meshes_materialize_from_hydra() -> None:
+    from unisim.scene import DeformableMesh
+
+    cfg = _owner_config()
+    env_cfg = ManagerBasedRlEnvCfg()
+    overrides = EnvConfigAdapter(cfg, root_dir=ROOT).build_task_env_cfg_override()
+    apply_cfg_overrides(env_cfg, overrides)
+    env_cfg.validate()
+    scene = env_cfg.scene
+    assert scene is not None
+    (mesh,) = scene.deformable_meshes
+    assert isinstance(mesh, DeformableMesh)
+    assert mesh.name == "object"
+    assert mesh.vertices.shape == (4, 3)
+    assert mesh.elements.shape == (1, 4)
+    assert not mesh.vertices.flags.writeable
+    apply_cfg_overrides(scene, {"deformable_meshes": []})
+    assert scene.deformable_meshes == ()
+
+
+@pytest.mark.slow
+def test_soft_gripper_manager_rollout_node_force_and_selected_reset() -> None:
+    pytest.importorskip("newton")
+    if not torch.cuda.is_available():
+        pytest.skip("Newton coupled simulation requires a CUDA GPU")
+    registry.ensure_registries()
+    cfg = _owner_config()
+    env = registry.make(
+        cfg.training.task_name,
+        sim_backend="newton",
+        env_cfg_override=EnvConfigAdapter(cfg, root_dir=ROOT).build_task_env_cfg_override(),
+        num_envs=2,
+    )
+    try:
+        obs, _ = env.reset(seed=123)
+        env.set_episode_length_buf(torch.zeros(2, dtype=torch.long, device=env.device))
+        assert obs["obs"].shape == (2, 30)
+        assert torch.isfinite(obs["obs"]).all()
+        state = env.backend.get_deformable_views("object", device=env.device)
+        initial = state["positions"].clone()
+        assert initial.shape == (2, 4, 3)
+        assert initial.is_cuda and state["velocities"].is_cuda
+
+        forces = torch.zeros_like(initial)
+        forces[1, :, 2] = 0.1
+        env.backend.set_deformable_force_tensor("object", forces)
+        result = env.step(torch.zeros((2, 3), device=env.device))
+        assert torch.isfinite(result.obs["obs"]).all()
+        assert torch.isfinite(result.reward).all()
+        before = env.backend.get_deformable_views("object")["positions"].clone()
+        assert not torch.equal(before[0], before[1])
+
+        env.reset(env_ids=torch.tensor([0], device=env.device))
+        after = env.backend.get_deformable_views("object")["positions"]
+        torch.testing.assert_close(after[0], initial[0])
+        torch.testing.assert_close(after[1], before[1])
+    finally:
+        env.close()

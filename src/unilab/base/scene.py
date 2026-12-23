@@ -53,6 +53,18 @@ class SceneCfg(_UniSimSceneCfg):
 
     def materialize_entities(self) -> None:
         """Convert task/Hydra physical records without importing a physics SDK."""
+        if hasattr(self, "deformable_meshes"):
+            from unisim.scene import DeformableMesh
+
+            deformables = []
+            for raw_mesh in self.deformable_meshes:
+                if isinstance(raw_mesh, DeformableMesh):
+                    deformables.append(raw_mesh)
+                elif isinstance(raw_mesh, Mapping):
+                    deformables.append(DeformableMesh(**raw_mesh))
+                else:
+                    raise TypeError("deformable_meshes entries must be DeformableMesh or mappings")
+            self.deformable_meshes = tuple(deformables)
         physical = []
         for raw in self.entity_assets:
             if isinstance(raw, SceneEntitySpec):

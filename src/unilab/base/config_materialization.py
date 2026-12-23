@@ -220,7 +220,11 @@ def _prepare_dataclass(
     for name, raw_value in values.items():
         from unilab.base.scene import SceneCfg
 
-        if issubclass(target, SceneCfg) and name in ("entity_assets", "entity_variant"):
+        if issubclass(target, SceneCfg) and name in (
+            "entity_assets",
+            "entity_variant",
+            "deformable_meshes",
+        ):
             prepared[name] = _plain(raw_value)
             continue
         field = fields[name]
@@ -372,7 +376,11 @@ def apply_cfg_overrides(
         value = _plain(raw_value)
         from unilab.base.scene import SceneCfg
 
-        if isinstance(target_obj, SceneCfg) and key in ("entity_assets", "entity_variant"):
+        if isinstance(target_obj, SceneCfg) and key in (
+            "entity_assets",
+            "entity_variant",
+            "deformable_meshes",
+        ):
             setattr(target_obj, key, value)
             continue
         existing = getattr(target_obj, key)

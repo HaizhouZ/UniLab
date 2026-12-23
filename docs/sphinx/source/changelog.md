@@ -17,6 +17,11 @@ PyPI 版本变更与未发布变更；发布日期采用 PyPI 上传日期。完
 
 ### Added / 新增
 
+- Added the portable `SoftGripperLift` Manager-Based PPO task on Newton,
+  with Hydra-authored deformable meshes, device-resident node observations,
+  and selected rigid/deformable episode resets through UniSim.
+  新增基于 Newton 的可移植 `SoftGripperLift` PPO 任务，支持 Hydra 配置软体网格、GPU 节点观测和通过 UniSim 选择性重置刚体与软体状态。
+
 - Added trajectory-free EnJade PPO tasks for grasping cloth with a Franka
   arm and lifting a soft ball with a Wuji right hand.
   新增无需参考轨迹的 EnJade PPO 任务，分别用 Franka 机械臂抓布和 Wuji 右手抓取软球。
