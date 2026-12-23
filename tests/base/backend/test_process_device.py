@@ -120,6 +120,26 @@ def test_cuda_only_host_bridge_auto_rejects_cpu_carrier(monkeypatch: pytest.Monk
     assert routed["collector_tensor_device"] == "cuda:3"
 
 
+def test_libuipc_device_io_uses_native_placement() -> None:
+    from unilab.training.tensor_runtime import resolve_recorded_collector_tensor_device
+
+    env = {"libuipc_device_io": True, "collector_tensor_device": "cuda:0"}
+    assert apply_collector_tensor_device_override(
+        env, "libuipc", collector_tensor_device="auto", learner_device="cuda:3"
+    ) == {"libuipc_device_io": True}
+    assert env["collector_tensor_device"] == "cuda:0"
+    assert not process_device.is_host_bridge_backend("libuipc", env)
+    assert resolve_recorded_collector_tensor_device("libuipc", env) is None
+    assert (
+        resolve_recorded_collector_tensor_device("libuipc", {"collector_tensor_device": "cuda:0"})
+        == "cuda:0"
+    )
+    with pytest.raises(ValueError, match="requires training.collector_tensor_device=auto"):
+        apply_collector_tensor_device_override(
+            env, "libuipc", collector_tensor_device="cpu", learner_device="cuda:3"
+        )
+
+
 @pytest.mark.parametrize("backend_type", ["mujoco", "motrix", "drake"])
 def test_host_or_backend_owned_devices_do_not_receive_runner_binding(backend_type: str) -> None:
     assert resolve_backend_process_device(backend_type, "cuda:2") is None

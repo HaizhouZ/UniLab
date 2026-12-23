@@ -41,15 +41,27 @@ def test_deformable_meshes_materialize_from_hydra(backend: str) -> None:
     assert not mesh.vertices.flags.writeable
     if backend == "libuipc":
         assert env_cfg.libuipc_device_id == 0
+        assert not env_cfg.libuipc_device_io
         assert env_cfg.collector_tensor_device == "cuda:0"
         assert env_backend_kwargs(env_cfg)["libuipc_device_id"] == 0
+        apply_cfg_overrides(env_cfg, {"libuipc_device_io": True})
+        assert env_backend_kwargs(env_cfg)["libuipc_device_io"] is True
     apply_cfg_overrides(scene, {"deformable_meshes": []})
     assert scene.deformable_meshes == ()
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("backend", ["newton", "isaacsim", "libuipc"])
-def test_soft_gripper_manager_rollout_and_selected_reset(backend: str) -> None:
+@pytest.mark.parametrize(
+    ("backend", "device_io"),
+    [
+        pytest.param("newton", False, id="newton"),
+        pytest.param("isaacsim", False, id="isaacsim"),
+        pytest.param("libuipc", False, id="libuipc"),
+        pytest.param("libuipc", True, id="libuipc_device_io"),
+    ],
+)
+def test_soft_gripper_manager_rollout_and_selected_reset(backend: str, device_io: bool) -> None:
+    from unisim.backend.base import TensorExecution
     from unisim.capabilities import SupportLevel
 
     if not torch.cuda.is_available():
@@ -63,8 +75,16 @@ def test_soft_gripper_manager_rollout_and_selected_reset(backend: str) -> None:
             pytest.skip("Isaac Sim external worker is unavailable")
     else:
         pytest.importorskip("uipc")
+        if device_io:
+            from uipc import core
+
+            if not hasattr(core, "AffineBodyDeviceStateFeature"):
+                pytest.importorskip("_uipc_training_device")
     registry.ensure_registries()
     cfg = _owner_config(backend)
+    if device_io:
+        cfg.env.libuipc_device_io = True
+        cfg.env.collector_tensor_device = None
     env = registry.make(
         cfg.training.task_name,
         sim_backend=backend,
@@ -105,8 +125,16 @@ def test_soft_gripper_manager_rollout_and_selected_reset(backend: str) -> None:
             read_plan = env.scene.read_plan
             assert read_plan is not None
             host_plan = read_plan.host_plan
-            assert host_plan is not None
-            transfers_before = host_plan.transfer_stats
+            if device_io:
+                assert (
+                    env.backend.get_tensor_capabilities().execution
+                    is TensorExecution.DEVICE_RESIDENT
+                )
+                assert host_plan is None
+                transfers_before = env.backend.get_tensor_transfer_stats()
+            else:
+                assert host_plan is not None
+                transfers_before = host_plan.transfer_stats
         if force_support is SupportLevel.EXACT:
             forces = torch.zeros_like(initial)
             forces[1, :, 2] = 0.1
@@ -126,6 +154,10 @@ def test_soft_gripper_manager_rollout_and_selected_reset(backend: str) -> None:
         if host_plan is not None:
             transfers_after = host_plan.transfer_stats
             assert transfers_after["d2h_count"] > transfers_before["d2h_count"]
+            assert transfers_after["d2d_count"] > transfers_before["d2d_count"]
+        elif device_io:
+            transfers_after = env.backend.get_tensor_transfer_stats()
+            assert transfers_after["d2h_count"] == transfers_before["d2h_count"]
             assert transfers_after["d2d_count"] > transfers_before["d2d_count"]
         before, updated_addresses = node_snapshot()
         assert updated_addresses == addresses

@@ -139,6 +139,8 @@ class EnvCfg:
     newton_use_cuda_graph: bool = True
     # libuipc selects the CUDA solver device before materializing its world.
     libuipc_device_id: Optional[int] = None
+    # Explicitly require the extended native device state and effort setters.
+    libuipc_device_io: bool = False
     # IsaacGym Preview 4 runs in an external Python 3.8 worker.
     isaacgym_device_id: Optional[int] = None
     isaacgym_worker_timeout_s: Optional[float] = None
@@ -338,6 +340,8 @@ class EnvCfg:
                 "libuipc_device_id must be a non-negative integer or None, "
                 f"got {self.libuipc_device_id!r}"
             )
+        if not isinstance(self.libuipc_device_io, bool):
+            raise TypeError("libuipc_device_io must be a bool")
         if self.isaacsim_worker_timeout_s is not None and (
             not isinstance(self.isaacsim_worker_timeout_s, (int, float))
             or isinstance(self.isaacsim_worker_timeout_s, bool)

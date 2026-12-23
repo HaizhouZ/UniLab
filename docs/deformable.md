@@ -24,7 +24,7 @@ uv run --no-sync train --algo ppo --task soft_gripper_lift --sim isaacsim \
 
 The Isaac owner enables CUDA IPC for device-resident rigid and deformable observations. Native nodal force control is available on Newton; Isaac Sim publishes deformable state into GPU IPC buffers and supports selected nodal state commits.
 
-The libuipc owner uses the CUDA-enabled `pyuipc` runtime in the UniLab Python environment. The GPU solver and policy communicate through an explicit packed host bridge that publishes stable CUDA observation buffers. Install the optional runtime and run the same task with:
+The libuipc owner uses the CUDA-enabled `pyuipc` runtime in the UniLab Python environment. The GPU solver and policy communicate through an explicit packed host bridge that publishes stable CUDA observation buffers. Install the optional runtime and run the same task.
 
 ```bash
 uv pip install pyuipc==1.0.1
@@ -32,10 +32,20 @@ uv run --no-sync train --algo ppo --task soft_gripper_lift --sim libuipc \
   algo.num_envs=2 algo.max_iterations=1
 ```
 
-The owner selects a CUDA learner and routes its rank-local device to the libuipc engine. Native solver-memory aliasing is a separate capability from the stable public CUDA state buffers.
+The owner selects a CUDA learner and routes its rank-local device to the libuipc engine. Native solver-memory aliasing is a separate capability from the stable public CUDA state buffers. Joint efforts and selected resets use measured host staging with the official wheel, while state readback uses native GPU-to-GPU copies. The Manager episode reset restores the selected rigid and soft rows together, and the deformable force interface stages CUDA node forces through the native host setter.
+
+The companion libuipc SDK extension provides native CUDA buffer setters for joint efforts, affine-body and FEM state, and FEM forces. Install a build exposing these features and opt into the direct device profile with `env.libuipc_device_io=true`. UniLab routes the solver to the learner's rank-local CUDA device without a host-bridge carrier. For a separate SDK installation, provide its Python package directory on `PYTHONPATH`.
+
+```bash
+PYTHONPATH=/path/to/extended/libuipc/site-packages \
+  uv run --no-sync train --algo ppo --task soft_gripper_lift --sim libuipc \
+  env.libuipc_device_io=true algo.num_envs=8 algo.max_iterations=1
+```
+
+The direct profile copies native state into stable CUDA tensors and submits effort, reset-state and node-force payloads device-to-device. The selected reset API may read back row indices to determine native ranges. Requesting direct device I/O with the unextended official SDK produces a capability error.
 
 ## Local training validation
 
-Both owners completed a PPO rollout and optimizer update on an NVIDIA RTX 4090 with Python 3.12 and locked PyTorch 2.14.0+cu130. Newton 1.5.1 collected 256 steps using 32 environments. Isaac Sim 5.1 with IsaacLab 2.3 collected 64 steps using eight environments and a separate Python 3.11 worker. Each run saved `model_0.pt` and local TensorBoard events. The two-environment Manager smoke tests also verified device-view address stability and selected rigid/deformable reset isolation.
+All three owners completed a PPO rollout and optimizer update on an NVIDIA RTX 4090 with Python 3.12 and locked PyTorch 2.14.0+cu130. Newton 1.5.1 collected 256 steps using 32 environments. Isaac Sim 5.1 with IsaacLab 2.3 collected 64 steps using eight environments and a separate Python 3.11 worker. libuipc collected 64 steps using eight environments both with the official 1.0.1 host-ingress profile and with the rebuilt SDK's direct device profile. Each run saved `model_0.pt` and local TensorBoard events. The two-environment Manager smoke tests also verified device-view address stability and selected rigid/deformable reset isolation. The libuipc rollouts additionally exercised persistent node forces and measured device-to-device state transfers. For the native device profile, the measured force submission and step boundaries performed zero device-to-host transfers.
 
-To reproduce the PPO smoke runs, replace `algo.num_envs=2` in the commands above with `32` for Newton and `8` for Isaac Sim. These checks cover rollout and learning integration; grasp success requires a longer training evaluation.
+To reproduce the PPO smoke runs, replace `algo.num_envs=2` in the commands above with `32` for Newton or `8` for Isaac Sim and libuipc. These checks cover rollout and learning integration. Grasp success requires a longer training evaluation.

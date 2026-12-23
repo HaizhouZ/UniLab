@@ -285,6 +285,8 @@ def env_backend_kwargs(cfg: "EnvCfg") -> dict[str, Any]:
         result["genesis_device_id"] = cfg.genesis_device_id
     if cfg.libuipc_device_id is not None:
         result["libuipc_device_id"] = cfg.libuipc_device_id
+    if cfg.libuipc_device_io:
+        result["libuipc_device_io"] = True
     result["newton_use_cuda_graph"] = cfg.newton_use_cuda_graph
     # MJWarp finite validation derives from the env's single validation
     # strictness (``finite_validation_mode``); the removed ``mjwarp_*``

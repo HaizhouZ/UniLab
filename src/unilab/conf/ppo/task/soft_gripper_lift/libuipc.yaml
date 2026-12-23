@@ -11,4 +11,5 @@ training:
 
 env:
   libuipc_device_id: 0
+  libuipc_device_io: false
   collector_tensor_device: cuda:0

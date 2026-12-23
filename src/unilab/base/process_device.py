@@ -91,7 +91,9 @@ def _host_bridge_profile(backend_type: str) -> TensorPlatformProfile | None:
     return profile
 
 
-def is_host_bridge_backend(backend_type: str) -> bool:
+def is_host_bridge_backend(
+    backend_type: str, env_cfg_override: Mapping[str, Any] | None = None
+) -> bool:
     """Return whether the backend executes through the packed HOST_BRIDGE plane.
 
     Only HOST_BRIDGE backends route ``training.collector_tensor_device``;
@@ -99,6 +101,11 @@ def is_host_bridge_backend(backend_type: str) -> bool:
     instead of naming individual backends.
     """
 
+    if (
+        _normalize_backend(backend_type) == "libuipc"
+        and (env_cfg_override or {}).get("libuipc_device_io") is True
+    ):
+        return False
     return _host_bridge_profile(backend_type) is not None
 
 
@@ -256,6 +263,16 @@ def apply_collector_tensor_device_override(
             "env.sim_carrier_device was removed; use env.collector_tensor_device "
             "(accepted values: cpu, cuda, or cuda:<index>)"
         )
+    if _normalize_backend(backend_type) == "libuipc" and result.get("libuipc_device_io") is True:
+        # The ordinary libuipc owner supplies a CUDA carrier for host ingress.
+        # Native device I/O instead owns its Torch state on the rank-local solver.
+        result.pop("collector_tensor_device", None)
+        if (
+            collector_tensor_device is not None
+            and str(collector_tensor_device).strip().lower() != "auto"
+        ):
+            raise ValueError("libuipc device I/O requires training.collector_tensor_device=auto")
+        return result
     profile = _host_bridge_profile(backend_type)
     if collector_tensor_device is not None:
         device = str(collector_tensor_device).strip().lower()
