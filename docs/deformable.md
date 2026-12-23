@@ -11,7 +11,7 @@ uv run --no-sync train --algo ppo --task soft_gripper_lift --sim newton \
   algo.num_envs=2 algo.max_iterations=1
 ```
 
-The model and mesh declaration are included in the repository. No robot asset download is needed. For longer training, increase `algo.max_iterations`. The default two-environment configuration is a small integration fixture rather than a tuned grasp benchmark.
+The model and mesh declaration are included in the repository. The default two-environment configuration serves as a small integration fixture. For longer training, increase `algo.max_iterations`.
 
 The Newton adapter provides device-resident deformable views through `SimBackend.get_deformable_views`. The same interface is available to observation and reward terms; external nodal loads are set through `SimBackend.set_deformable_force_tensor`. The Manager environment's `reset_scene_to_default` event restores both joint and nodal state in the selected environment rows.
 
@@ -23,3 +23,9 @@ uv run --no-sync train --algo ppo --task soft_gripper_lift --sim isaacsim \
 ```
 
 The Isaac owner enables CUDA IPC for device-resident rigid and deformable observations. Native nodal force control is available on Newton; Isaac Sim publishes deformable state into GPU IPC buffers and supports selected nodal state commits.
+
+## Local training validation
+
+Both owners completed a PPO rollout and optimizer update on an NVIDIA RTX 4090 with Python 3.12 and locked PyTorch 2.14.0+cu130. Newton 1.5.1 collected 256 steps using 32 environments. Isaac Sim 5.1 with IsaacLab 2.3 collected 64 steps using eight environments and a separate Python 3.11 worker. Each run saved `model_0.pt` and local TensorBoard events. The two-environment Manager smoke tests also verified device-view address stability and selected rigid/deformable reset isolation.
+
+To reproduce the PPO smoke runs, replace `algo.num_envs=2` in the commands above with `32` for Newton and `8` for Isaac Sim. These checks cover rollout and learning integration; grasp success requires a longer training evaluation.
