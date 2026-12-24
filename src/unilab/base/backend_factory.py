@@ -124,6 +124,11 @@ def _validate_cuda_only_backend_platform(backend_type: str, kwargs: dict[str, An
     """
 
     profile = get_tensor_platform_profiles().get(unisim_adapter_name(backend_type))
+    if profile is None and backend_type in {"enjade", "libuipc"}:
+        raise RuntimeError(
+            f"{backend_type} requires the paired UniSim build with the {backend_type} adapter. "
+            "See docs/enjade.md or docs/deformable.md."
+        )
     if profile is None or (
         profile.execution is not TensorExecution.DEVICE_RESIDENT
         and profile.torch_devices != ("cuda",)

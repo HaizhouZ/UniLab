@@ -435,6 +435,9 @@ def _backend_label(backend: str) -> str:
 
 def render_support_matrix(root: Path | None = None, language: str = "zh") -> str:
     resolved_root = repo_root(root)
+    # The checked-in matrix describes the registry lock, even when a developer
+    # has installed a paired FEM checkout. Keep runtime discovery unchanged.
+    published = tuple(b for b in BACKENDS if b not in {"enjade", "libuipc"})
     if language not in {"zh", "en"}:
         raise ValueError(f"Unsupported support-matrix language: {language!r}")
     profiles = get_tensor_platform_profiles()
@@ -487,7 +490,7 @@ def render_support_matrix(root: Path | None = None, language: str = "zh") -> str
             "|---|---|---|---|---|---|---|---|---|---|---|---|",
         ]
 
-    for backend in BACKENDS:
+    for backend in published:
         profile = profiles[unisim_adapter_name(backend)]
         lines.append(
             f"| `{backend}` | {platform_display(profile, language)} | "
@@ -522,15 +525,19 @@ def render_support_matrix(root: Path | None = None, language: str = "zh") -> str
             "",
             "### Entrypoint x Task Owner",
             "",
-            f"| Entrypoint | Task owner | {' | '.join(_backend_label(b) for b in BACKENDS)} |",
-            f"|------------|------------|{'---|' * len(BACKENDS)}",
+            f"| Entrypoint | Task owner | {' | '.join(_backend_label(b) for b in published)} |",
+            f"|------------|------------|{'---|' * len(published)}",
         ]
     )
 
     for row in build_support_rows(resolved_root):
+        if row.task_slug == "soft_gripper_lift" or not any(
+            row.cells[b].level >= EvidenceLevel.CONFIGURED for b in published
+        ):
+            continue
         lines.append(
             f"| {row.entrypoint_label} | `{row.task_slug}` ({row.task_label}) | "
-            + " | ".join(row.cells[backend].level.label for backend in BACKENDS)
+            + " | ".join(row.cells[backend].level.label for backend in published)
             + " |"
         )
 

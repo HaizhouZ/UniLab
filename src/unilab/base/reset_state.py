@@ -119,11 +119,12 @@ class ResetStateTransaction:
         # A paired coupled adapter explicitly guarantees that its packed rigid
         # reset restores the selected nodal rows in the same commit. Keep the
         # legacy mapped-entity reset boundary for other scene profiles.
+        capabilities = getattr(backend, "get_deformable_capabilities", None)
         self._coupled_default_reset = bool(
             scene_layout is not None
+            and capabilities is not None
             and getattr(backend, "get_deformable_names", lambda: ())()
-            and backend.get_deformable_capabilities().get("deformable.reset.selected").support
-            is SupportLevel.EXACT
+            and capabilities().get("deformable.reset.selected").support is SupportLevel.EXACT
         )
         if scene_layout is not None and any(
             joint.kind not in ("hinge", "slide")

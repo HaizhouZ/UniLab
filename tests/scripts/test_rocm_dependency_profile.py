@@ -77,12 +77,26 @@ def test_rocm_profile_publishes_genesis_extra() -> None:
         assert extras["genesis"] == ["genesis-world==1.3.3"]
 
 
-def test_mjwarp_extra_pins_mujoco_41_line() -> None:
-    # mujoco-warp 4.1 pulls mujoco-core only; without an explicit mujoco pin,
+def test_mjwarp_extra_pins_mujoco_42_line() -> None:
+    # mujoco-warp 4.2 pulls mujoco-core only; without an explicit mujoco pin,
     # switching from the newton extra keeps monolithic mujoco 3.11 installed.
     project = _project(ROOT / "pyproject.toml")
     extras = project["project"]["optional-dependencies"]
-    assert extras["mjwarp"] == ["mujoco~=4.1.0", "mujoco-warp~=4.1.0", "warp-lang>=1.15"]
+    assert extras["mujoco"] == ["mujoco~=4.2.0", "mjbatch-uni==0.4.0"]
+    assert extras["mjwarp"] == ["mujoco~=4.2.0", "mujoco-warp~=4.2.0", "warp-lang>=1.20"]
+
+    rocm_extras = _project(ROOT / "pyproject.rocm.toml")["project"]["optional-dependencies"]
+    assert rocm_extras["mujoco"] == ["mujoco~=4.2.0", "mjbatch-uni==0.4.0"]
+
+
+def test_mjwarp_extra_conflicts_with_warp_117_profiles() -> None:
+    # motrixsim-gpu 1.0.0 (mtxwarp) pins warp-lang==1.17.0 while mujoco-warp 4.2
+    # requires warp-lang>=1.20; newton/superdex stay on MuJoCo 3.11.
+    project = _project(ROOT / "pyproject.toml")
+    conflicts = [
+        frozenset(entry["extra"] for entry in pair) for pair in project["tool"]["uv"]["conflicts"]
+    ]
+    assert frozenset({"mjwarp", "mtxwarp"}) in conflicts
 
 
 def test_rl_dependency_group_is_default_in_both_profiles() -> None:
@@ -108,13 +122,12 @@ def test_ray_optional_dependencies_use_published_packages() -> None:
 
 
 def test_render_optional_dependency_uses_published_packages() -> None:
-    default_project = _project(ROOT / "pyproject.toml")
-    assert default_project["project"]["optional-dependencies"]["render"] == ["uniraster~=0.3.2"]
+    # Both profiles ship the batch camera renderer as the same compatible release;
+    # on ROCm, uniraster renders through its HIP kernels.
+    for path in (ROOT / "pyproject.toml", ROOT / "pyproject.rocm.toml"):
+        project = _project(path)
+        assert project["project"]["optional-dependencies"]["render"] == ["uniraster~=0.3.4"]
 
-    rocm_project = _project(ROOT / "pyproject.rocm.toml")
-    assert "render" not in rocm_project["project"]["optional-dependencies"]
-
-    for project in (default_project, rocm_project):
         sources = project["tool"]["uv"]["sources"]
         assert "unisim-core" not in sources
         assert "uniraster" not in sources
@@ -127,7 +140,7 @@ def test_optix_optional_dependency_uses_published_packages() -> None:
     # is NVIDIA-free and neither declares it nor locks its runtime.
     default_project = _project(ROOT / "pyproject.toml")
     assert default_project["project"]["optional-dependencies"]["optix"] == [
-        "uniraster[optix]~=0.3.2 ; python_version >= '3.12' and sys_platform == 'linux'"
+        "uniraster[optix]~=0.3.4 ; python_version >= '3.12' and sys_platform == 'linux'"
     ]
 
     rocm_project = _project(ROOT / "pyproject.rocm.toml")
@@ -160,8 +173,8 @@ def test_compatible_release_packages_use_one_range_per_profile() -> None:
 def test_locks_pin_one_version_inside_the_range() -> None:
     # pyproject states the allowed range; each lockfile still pins the tested
     # version, so `uv sync` (UV_FROZEN in CI) installs it unless someone
-    # re-locks. The ROCm profile declares neither plugin package, so its lock
-    # must not require them either.
+    # re-locks. The ROCm profile declares uniraster but not uniray, so its lock
+    # must not require uniray either.
     for project_path, lock_path in (
         (ROOT / "pyproject.toml", ROOT / "uv.lock"),
         (ROOT / "pyproject.rocm.toml", ROOT / "uv.rocm.lock"),

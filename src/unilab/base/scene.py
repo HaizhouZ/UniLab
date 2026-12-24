@@ -51,17 +51,29 @@ class SceneCfg(_UniSimSceneCfg):
     primary_entity: str | None = None
     tracked_body_names: tuple[str, ...] | list[str] | None = None
 
+    @staticmethod
+    def require_fem() -> type:
+        """Resolve the optional FEM contract before interpreting a mesh override."""
+        from unisim import scene as scene_api
+
+        mesh_type = getattr(scene_api, "DeformableMesh", None)
+        if not isinstance(mesh_type, type) or not hasattr(_UniSimSceneCfg, "deformable_meshes"):
+            raise RuntimeError(
+                "FEM meshes require a UniSim build with DeformableMesh. "
+                "See docs/deformable.md for the paired installation."
+            )
+        return mesh_type
+
     def materialize_entities(self) -> None:
         """Convert task/Hydra physical records without importing a physics SDK."""
         if hasattr(self, "deformable_meshes"):
-            from unisim.scene import DeformableMesh
-
-            deformables: list[DeformableMesh] = []
+            mesh_type = self.require_fem()
+            deformables = []
             for raw_mesh in getattr(self, "deformable_meshes"):
-                if isinstance(raw_mesh, DeformableMesh):
+                if isinstance(raw_mesh, mesh_type):
                     deformables.append(raw_mesh)
                 elif isinstance(raw_mesh, Mapping):
-                    deformables.append(DeformableMesh(**raw_mesh))
+                    deformables.append(mesh_type(**raw_mesh))
                 else:
                     raise TypeError("deformable_meshes entries must be DeformableMesh or mappings")
             self.deformable_meshes = tuple(deformables)

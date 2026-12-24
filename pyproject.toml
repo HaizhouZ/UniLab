@@ -1,5 +1,5 @@
 [build-system]
-requires = ["uv_build>=0.12.1,<0.13"]
+requires = ["uv_build>=0.12.1"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
@@ -15,11 +15,11 @@ source-exclude = [
 
 [project]
 name = "unilab"
-version = "1.7.0"
+version = "1.7.3"
 description = "Configurable, contract-driven robot learning across physics backends"
 readme = "README.md"
-license = "Apache-2.0"
-license-files = ["LICENSE"]
+license = "LicenseRef-MITNC-1.0"
+license-files = ["LICENSE", "NOTICE", "licenses/Apache-2.0.txt"]
 authors = [{ name = "UniLab Authors" }]
 keywords = ["robot-learning", "reinforcement-learning", "mujoco", "simulation"]
 classifiers = [
@@ -84,21 +84,20 @@ drake = [
     "drake-uni==0.2.0",
     "mujoco>=3.5",
 ]
-# MuJoCo 4.1 and mjbatch 0.3.5 target the MuJoCo 4.1 line.
+# MuJoCo 4.2 and mjbatch 0.4.0 target the MuJoCo 4.2 line.
 mujoco = [
-    "mujoco~=4.1.0",
-    "mjbatch-uni==0.3.5",
+    "mujoco~=4.2.0",
+    "mjbatch-uni==0.4.0",
 ]
-# Shares the MuJoCo 4.1 / warp-lang >=1.15 line with the mujoco extra; the
-# floor (mujoco-warp 4.1.0's own upstream requirement) also keeps this extra
-# jointly installable with mtxwarp, whose CUDA runtime resolves warp-lang
-# 1.17.0. mujoco-warp 4.1 depends on mujoco-core only, so pin mujoco~=4.1.0
+# Shares the MuJoCo 4.2 / warp-lang >=1.20 line with the mujoco extra.
+# mujoco-warp 4.2 depends on mujoco-core only, so pin mujoco~=4.2.0
 # explicitly: otherwise a previous newton sync leaves monolithic mujoco 3.11
-# installed, which lacks enums (e.g. mjDYN_PID) that mujoco-warp 4.1 imports.
+# installed, which lacks enums that mujoco-warp 4.2 imports. mtxwarp stays on
+# warp-lang 1.17.0 via motrixsim-gpu 1.0.0, so the two extras conflict.
 mjwarp = [
-    "mujoco~=4.1.0",
-    "mujoco-warp~=4.1.0",
-    "warp-lang>=1.15",
+    "mujoco~=4.2.0",
+    "mujoco-warp~=4.2.0",
+    "warp-lang>=1.20",
 ]
 newton = [
     "newton==1.5.1",
@@ -134,14 +133,14 @@ ray = ["uniray[warp]~=0.3.0"]
 # namespace are both `uniraster`. unisim-core 2.12.0 declares the plugin
 # identity `available`, so the renderer seam dispatches it through
 # `unisim.create_batch_renderer`.
-render = ["uniraster~=0.3.2"]
+render = ["uniraster~=0.3.4"]
 # The OptiX backend of that renderer, selected per camera term with
 # `renderer_options: {backend: optix}`. `warp-optix` ships wheels for CPython 3.12+
 # on Linux x86-64 and aarch64 (and a Windows wheel that this repository neither locks
 # nor tests), so the marker keeps the macOS and the Python 3.11 resolutions without it;
 # the ROCm profile is NVIDIA-free and does not declare it. The backend is built against
 # OptiX 9.1 and needs an NVIDIA GPU with an R590 driver or later.
-optix = ["uniraster[optix]~=0.3.2 ; python_version >= '3.12' and sys_platform == 'linux'"]
+optix = ["uniraster[optix]~=0.3.4 ; python_version >= '3.12' and sys_platform == 'linux'"]
 # The merged RL/training stack (unilab.rl) needs these optional packages;
 # `pip install unilab` stays a lightweight env without them. Single extra on
 # purpose: APPO/SAC/FlashSAC/off-policy share these; only PPO (rsl-rl) is
@@ -179,13 +178,14 @@ exclude-dependencies = ["torchvision"]
 # Include the dev tools and the RL training deps on every `uv sync`/`uv run`
 # so switching backend extras never uninstalls the training stack.
 default-groups = ["dev", "rl"]
-# Newton and SuperDex remain on MuJoCo 3.11 and cannot coexist with the 4.0 line.
-# mtxwarp keeps warp-lang loose (>=1.16.0) so it stays jointly installable.
+# Newton and SuperDex remain on MuJoCo 3.11 and cannot coexist with the 4.2 line.
+# mtxwarp pins warp-lang==1.17.0 via motrixsim-gpu 1.0.0 and conflicts with mjwarp.
 conflicts = [
     [{ extra = "mjwarp" }, { extra = "newton" }],
     [{ extra = "mujoco" }, { extra = "newton" }],
     [{ extra = "mjwarp" }, { extra = "superdex" }],
     [{ extra = "mujoco" }, { extra = "superdex" }],
+    [{ extra = "mjwarp" }, { extra = "mtxwarp" }],
 ]
 required-environments = [
     "sys_platform == 'darwin' and platform_machine == 'arm64'",

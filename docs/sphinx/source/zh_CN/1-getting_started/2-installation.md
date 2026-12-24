@@ -7,8 +7,8 @@
 - Python `>=3.11,<3.14`，来自 `pyproject.toml`。
 - `uv`，用于依赖同步和命令执行。
 - Git 和 `curl`，用于克隆仓库及下载 runtime asset。
-- 使用 `mujoco` 和 `mjwarp` extra 时：对应 MuJoCo 4.1 版本线。`mujoco` extra
-  安装发布版 `mjbatch-uni==0.3.5` 原生引擎，其为 Linux、
+- 使用 `mujoco` 和 `mjwarp` extra 时：对应 MuJoCo 4.2 版本线。`mujoco` extra
+  安装发布版 `mjbatch-uni==0.4.0` 原生引擎，其为 Linux、
   macOS 和 Windows 上的 CPython 3.11–3.13 提供预编译 wheel。若需要从源码
   构建，请安装 C++17 工具链和 Python 开发头文件：
   - macOS：`xcode-select --install`
@@ -77,7 +77,7 @@ pip install -e .
 # pip install .
 
 # 需要 MuJoCo 时（Python >=3.11）：
-pip install "mujoco~=4.1.0" "mjbatch-uni==0.3.5"
+pip install "mujoco~=4.2.0" "mjbatch-uni==0.4.0"
 ```
 
 editable install 会指向源码 checkout；常规安装会把 package 和任务配置
@@ -108,8 +108,11 @@ Hugging Face endpoint 无法访问时，可设置 `HF_ENDPOINT=https://hf-mirror
 证据等级请查看生成的支持矩阵。
 
 ```bash
-# 可组合的 MuJoCo 4.1 版本线后端：
-uv sync --extra mujoco --extra mjwarp --extra genesis --extra motrix --extra mtxwarp
+# 可组合的 MuJoCo 4.2 版本线后端：
+uv sync --extra mujoco --extra mjwarp --extra genesis --extra motrix
+
+# Motrix Warp 钉定 warp-lang 1.17（与 mjwarp 的 warp-lang>=1.20 冲突）：
+uv sync --extra mtxwarp
 
 # Newton 和 SuperDex 使用 MuJoCo 3.11，需与上面一组分开同步：
 uv sync --extra newton
@@ -118,13 +121,13 @@ uv sync --extra superdex
 
 | 后端 | 安装路径 | 重要前置条件 |
 | --- | --- | --- |
-| MuJoCo | `make setup` 或 `uv sync --extra mujoco` | Python >=3.11；在可用平台上安装预编译 `mjbatch-uni==0.3.5` wheel |
+| MuJoCo | `make setup` 或 `uv sync --extra mujoco` | Python >=3.11；在可用平台上安装预编译 `mjbatch-uni==0.4.0` wheel |
 | MJWarp | `uv sync --extra mujoco --extra mjwarp` | Python >=3.11 与 NVIDIA CUDA；单 GPU 主机默认使用当前 CUDA 设备，多卡拓扑仍需显式配置 |
 | Genesis | `uv sync --extra genesis` | Linux x86_64 + NVIDIA CUDA；Linux ROCm 使用 HIP Torch 和 exact `gs.amdgpu`（见下方 ROCm 说明） |
 | Newton | `uv sync --extra newton` | Linux CUDA，并钉定 newton / MuJoCo-Warp / Warp 版本；需与 `mujoco`、`mjwarp` 使用独立环境 |
 | Motrix | `uv sync --extra motrix` | CPU-authoritative MotrixSim 与 packed Torch HOST_BRIDGE 传输 |
-| Motrix Warp | `uv sync --extra mtxwarp` | Linux x86_64 + NVIDIA CUDA 上的 CUDA-resident MotrixSim |
-| SuperDex | `uv sync --extra superdex` | Linux x86_64 上的 Python 3.12 或 3.13；当前 scoped 到已配置的 PPO `go2_joystick_flat` owner，并与 MuJoCo 4.1 版本线 extras 分开安装 |
+| Motrix Warp | `uv sync --extra mtxwarp` | Linux x86_64 + NVIDIA CUDA 上的 CUDA-resident MotrixSim；需与 `mjwarp` 分开环境安装 |
+| SuperDex | `uv sync --extra superdex` | Linux x86_64 上的 Python 3.12 或 3.13；当前 scoped 到已配置的 PPO `go2_joystick_flat` owner，并与 MuJoCo 4.2 版本线 extras 分开安装 |
 | Drake | `make setup-drake` | 本地 Drake C++ 前缀与 DrakeUni native batch extension；当前 scoped 到 PPO `go2_joystick_flat` |
 | IsaacGym | `bash scripts/tools/setup_isaacgym_env.sh` | Linux CUDA 上隔离的外部 Python 3.8 IsaacGym Preview 4 worker |
 | IsaacSim | `bash scripts/tools/setup_isaacsim_env.sh` | Linux CUDA 上隔离的外部 Python 3.11 IsaacSim/IsaacLab worker |
@@ -167,8 +170,8 @@ extra（例如从 `mujoco` 换到 `newton`）不会再卸载训练栈，
 
 ## 切换本地 MuJoCo 版本
 
-在 Python 3.11 及更高版本上，`mujoco` extra 声明 `mujoco~=4.1.0` 和
-`mjbatch-uni==0.3.5`。引擎会记录编译时的 mujoco 版本，加载时检测到不一致
+在 Python 3.11 及更高版本上，`mujoco` extra 声明 `mujoco~=4.2.0` 和
+`mjbatch-uni==0.4.0`。引擎会记录编译时的 mujoco 版本，加载时检测到不一致
 会拒绝导入（见「安装错误特征对照表」中的 watchdog 行）。因此切换本地
 MuJoCo 版本需要兼容的 `mjbatch` 发布版本，而不是修改 UniLab 配置：
 
@@ -200,7 +203,7 @@ wheel 来源是在 `pyproject.toml` 中配置的 PyTorch `cu130` 索引。
 没有 CUDA 时，`cuda` alias 会解析到 MPS。
 
 在 Windows 上，如果没有 GNU `make` 和 Bash，请使用上面的直接 `uv sync` 命令。
-`mjbatch-uni` 0.3.5 已发布 Windows wheel，但 MuJoCo 物理后端尚未形成经过验证的
+`mjbatch-uni` 0.4.0 已发布 Windows wheel，但 MuJoCo 物理后端尚未形成经过验证的
 Windows 支持通道；纯 `mujoco`（MJCF 转换、其他后端的回放渲染）仍可安装。
 如果要使用 Makefile，请另行安装 GNU Make 和 Bash（例如通过 Chocolatey 或 WSL）。
 
@@ -236,6 +239,14 @@ ROCm 说明：
   exact `gs.amdgpu` 的既有 device-resident direct 生命周期；其他 CUDA-only
   物理后端仍不支持 ROCm。见
   {doc}`/adr/ADR-0012-sole-tensor-manager-and-scoped-backends`。
+- `render` extra 在本配置档同样可用：执行 `make sync-rocm` 之后，`uv sync --extra mujoco
+  --extra render` 安装 `uniraster~=0.3.4`，其 `splitspace` 光栅化器在 ROCm PyTorch 构建上
+  通过 HIP 渲染。uniraster 不带预编译的 HIP 二进制：第一张相机图像会用主机上的 `hipcc`
+  （在 `PATH` 上，或位于 `ROCM_PATH/bin`，默认 `/opt/rocm`）编译内核，并缓存到
+  `~/.cache/uniraster`，因此要在 PyTorch wheel 之外另装 ROCm 工具链。ROCm 上请把
+  `mdp.CameraImage` 与 `mujoco` host bridge 搭配；`mjwarp` 仅支持 CUDA。`optix` 与
+  `ray` 未在本配置档声明。本仓库的测试没有覆盖 HIP 路径：真实渲染器只在 `mjwarp` +
+  CUDA 上运行。
 - 从 PyPI 安装（不克隆仓库）时，`make sync-rocm` 不适用；先从 PyTorch ROCm 索引
   安装仓库验证过的 torch build，再安装 `unilab`。发布的依赖范围是
   `torch>=2.9,<2.15`，pip 会保留已安装的 ROCm build，不会替换为 CUDA wheel：

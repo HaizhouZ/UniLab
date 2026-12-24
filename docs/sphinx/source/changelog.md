@@ -17,25 +17,100 @@ PyPI 版本变更与未发布变更；发布日期采用 PyPI 上传日期。完
 
 ### Added / 新增
 
-- Added the `SoftGripperLift` libuipc PPO owner using native GPU simulation and
-  the packed CUDA/host transfer lifecycle through UniSim.
-  新增基于 libuipc 的 `SoftGripperLift` PPO 任务，通过 UniSim 使用 GPU 求解器与打包的 CUDA/主机传输生命周期。
-
-- Added the portable `SoftGripperLift` Manager-Based PPO task on Newton and Isaac Sim,
-  with Hydra-authored deformable meshes, device-resident node observations,
-  and selected rigid/deformable episode resets through UniSim.
-  新增基于 Newton 和 Isaac Sim 的可移植 `SoftGripperLift` PPO 任务，支持 Hydra 配置软体网格、GPU 节点观测和通过 UniSim 选择性重置刚体与软体状态。
-
-- Added trajectory-free EnJade PPO tasks for grasping cloth with a Franka
-  arm and lifting a soft ball with a Wuji right hand.
-  新增无需参考轨迹的 EnJade PPO 任务，分别用 Franka 机械臂抓布和 Wuji 右手抓取软球。
-
-- Added headless G1WalkFlat PPO training on EnJade through UniSim, with
-  CUDA link and foot-contact observations and masked episode resets.
-  支持通过 UniSim 使用 EnJade 进行无渲染的 G1WalkFlat PPO 训练，包含 GPU 连杆观测、足底接触和按掩码重置。
+- Added headless EnJade PPO for G1 walking, Franka cloth grasping and Wuji
+  ball grasping with the matching UniSim development build.
+  配套使用 UniSim 开发版时，可通过 EnJade 进行 G1 行走、Franka 抓布和 Wuji 抓球的无渲染 PPO 训练。
+- Added the `SoftGripperLift` PPO task for tetrahedral FEM meshes on Newton,
+  Isaac Sim and libuipc. The released UniSim 2.12.1 package lacks this contract.
+  新增基于四面体有限元网格的 `SoftGripperLift` PPO 任务，支持 Newton、Isaac Sim 和
+  libuipc。已发布的 UniSim 2.12.1 尚未提供该契约。
 
 ### Changed / 变更
 
+- PPO can launch one worker per visible CUDA device and bind each worker before
+  backend initialization.
+  PPO 可为每个可见 CUDA 设备启动一个进程，并在后端初始化前绑定设备。
+
+## 1.7.3 (2026-12-23)
+
+### Added / 新增
+
+- Added `should_stop` and `start_collector_before_prepare` keyword arguments to
+  `DoubleBufferOffPolicyRunner.learn()` for single-learner external stop polling
+  after each iteration and overlapping collector environment startup with
+  learner compilation; coordination queue publishing now treats learner `BUSY`
+  as deadline-free and fails fast when the learner stops or dies, and `dp_sync`
+  rejects the new options with `ValueError`
+  ([#2764](https://github.com/Motphys/UniLab/issues/2764)). 为
+  `DoubleBufferOffPolicyRunner.learn()` 新增 `should_stop` 与
+  `start_collector_before_prepare` 关键字参数，支持单 learner 每次迭代后的外部
+  停止轮询，以及 collector 环境构建与 learner 编译重叠；协调队列发布在 learner
+  `BUSY` 期间不设墙钟超时，并在 learner 停止或退出时快速报错，`dp_sync` 下传入新
+  参数会显式抛出 `ValueError`（[#2764](https://github.com/Motphys/UniLab/issues/2764)）。
+
+### Fixed / 修复
+
+- Fixed fixed-shape CUDA reset timing failing masked autoreset when
+  `torch.cuda._compile_kernel` fails (for example an older driver rejecting
+  PyTorch's NVRTC PTX): the fallback warns once per device and leaves measured
+  device timing keys at `0` while reset counters continue to work
+  ([#2764](https://github.com/Motphys/UniLab/issues/2764)). 修复固定形状 CUDA
+  reset 计时在 `torch.cuda._compile_kernel` 失败时导致 masked autoreset 报错的问题
+  （例如老驱动拒绝 PyTorch NVRTC 生成的 PTX）：回退路径每个设备告警一次，被测设备
+  计时键保持为 `0`，reset 计数键不受影响
+  （[#2764](https://github.com/Motphys/UniLab/issues/2764)）。
+
+## 1.7.2 (2026-12-23)
+
+### Added / 新增
+
+- Added `checkpoint_iterations` and `on_checkpoint` keyword arguments to
+  `DoubleBufferOffPolicyRunner.learn()` for extra non-periodic checkpoint saves
+  and synchronous post-save callbacks that can request normal early completion
+  with summary and final-checkpoint metadata reflecting the actual stop
+  iteration; unsupported `dp_sync` runs fail with `ValueError`
+  ([#2756](https://github.com/Motphys/UniLab/issues/2756)). 为
+  `DoubleBufferOffPolicyRunner.learn()` 新增 `checkpoint_iterations` 与
+  `on_checkpoint` 关键字参数，支持非周期额外保存 checkpoint 以及在保存后同步
+  调用可请求正常提前停训的回调，summary 与最终 checkpoint 元数据均反映实际停止
+  轮次；不支持的 `dp_sync` 场景会显式抛出 `ValueError`
+  （[#2756](https://github.com/Motphys/UniLab/issues/2756)）。
+
+### Changed / 变更
+
+- Updated the tested `unisim-core` lock pin to 2.12.1 in both the default and
+  ROCm tracks (keeping the `~=2.12.0` compatible-release floor), and aligned
+  the `mujoco` and `mjwarp` extras with its MuJoCo 4.2 line: `mujoco~=4.2.0`,
+  `mjbatch-uni==0.4.0`, `mujoco-warp~=4.2.0`, and `warp-lang>=1.20`. Because
+  `motrixsim-gpu 1.0.0` pins `warp-lang==1.17.0`, `mjwarp` and `mtxwarp` are
+  now declared mutually exclusive and must be installed in separate
+  environments. 默认与 ROCm 双轨的 `unisim-core` 锁文件测试版本升级至 2.12.1
+  （保留 `~=2.12.0` 兼容版本下限），并将 `mujoco` 与 `mjwarp` extras 对齐到其
+  MuJoCo 4.2 版本线：`mujoco~=4.2.0`、`mjbatch-uni==0.4.0`、
+  `mujoco-warp~=4.2.0` 与 `warp-lang>=1.20`。由于 `motrixsim-gpu 1.0.0` 钉定
+  `warp-lang==1.17.0`，`mjwarp` 与 `mtxwarp` 现声明为互斥，需分开环境安装。
+- Relicensed UniLab from Apache-2.0 to MITNC-1.0 (MIT + NO CLAUDE; SPDX `LicenseRef-MITNC-1.0`); `LICENSE` names Copyright (c) 2026 UniLab Team, and third-party notices are unchanged (upstream file headers, the new `NOTICE`, and the Apache-2.0 copy in `licenses/Apache-2.0.txt`). UniLab 的许可证由 Apache-2.0 更换为 MITNC-1.0（MIT + NO CLAUDE；SPDX `LicenseRef-MITNC-1.0`）；`LICENSE` 署名 Copyright (c) 2026 UniLab Team，第三方声明保持不变（上游文件头、新增的 `NOTICE` 以及 `licenses/Apache-2.0.txt` 中的 Apache-2.0 副本）。
+- Moved the `render` and `optix` extras to `uniraster~=0.3.4`; `uv.lock` moves
+  uniraster from 0.3.3 to 0.3.4. 0.3.3 adds native AMD GPU support to `splitspace`
+  and reuses its Metal buffers across renders; 0.3.4 makes the `splitspace` CUDA
+  rasterizer faster and, in a tile that holds more triangles than its list takes,
+  rasterizes all of them, where the versions before it dropped some
+  (unilabsim/uniraster `v0.3.3`, `v0.3.4`). 0.3.3 ships the CUDA library of 0.3.2,
+  and 0.3.4 differs from 0.3.3 only in that library and the version string. The
+  camera image of the Franka pick-cube task does not change: on an RTX 4090, the
+  1024 environments of the privileged critic owner at 64x64, rendered by 0.3.4 at
+  the poses of a run in training, are bit for bit the frames of 0.3.3, RGB and
+  depth alike, and one tight-loop measurement of that render took 1.93 ms under
+  0.3.3 and 1.82 ms under 0.3.4. The `optix` backend was not run again. `render`
+  和 `optix` extra 升级到 `uniraster~=0.3.4`，`uv.lock` 把 uniraster 从 0.3.3 移到
+  0.3.4。0.3.3 为 `splitspace` 增加原生 AMD GPU 支持，并在多次渲染间复用其 Metal
+  缓冲区；0.3.4 加快了 `splitspace` 的 CUDA 光栅化器，并且在某个 tile 内的三角形数
+  超过其列表容量时把它们全部光栅化，此前的版本会丢掉一部分（unilabsim/uniraster
+  `v0.3.3`、`v0.3.4`）。0.3.3 沿用 0.3.2 的 CUDA 库，0.3.4 与 0.3.3 的差别只在
+  这个库和版本号。Franka 取方块任务的相机图像不变：在 RTX 4090 上，0.3.4 在训练中
+  一次 run 的位姿下渲染的特权 critic owner 的 1024 个 env 的 64x64 图像，与 0.3.3
+  的帧逐位相同，RGB 和深度都一样；该渲染的一次紧循环测量在 0.3.3 下为 1.93 ms，
+  在 0.3.4 下为 1.82 ms。`optix` 后端没有重新运行。
 - Raised the `unisim-core` floor to `~=2.12.0` across the base dependency and
   the engine extras (CUDA and ROCm tracks), unlocking the public tactile-sensor
   contract (`unisim.perception.tactile`, ordered body-pair contact batches on
@@ -66,8 +141,45 @@ PyPI 版本变更与未发布变更；发布日期采用 PyPI 上传日期。完
   without a host round trip. NumPy behavior is unchanged.
 - 公共 mocap 位姿写入接口同时接受 Torch 张量和 NumPy 数组，使设备端位姿无需
   经过主机往返即可进入 packed reset composer；NumPy 行为保持不变。
+- Fixed source-distribution installation failing under uv 0.14 with
+  `build-system.requires` capping `uv_build<0.13`: dropping the upper bound
+  (`uv_build>=0.12.1`) lets the running uv provide its build backend without a
+  package index, fixing the release workflow's `--no-index --no-cache` check.
+  The `v1.7.1` tag failed this check before publishing to PyPI and is
+  superseded by `1.7.2`.
+- 修复源码分发包在 uv 0.14 下安装失败的问题：`build-system.requires` 原先将
+  `uv_build` 上限钉在 `<0.13`，现去掉上限改为 `uv_build>=0.12.1`，使当前运行的
+  uv 无需访问包索引即可提供构建后端，修复发布工作流的 `--no-index --no-cache`
+  安装检查。`v1.7.1` tag 在发布到 PyPI 前未通过该检查，由 `1.7.2` 取代。
+
 ### Added / 新增
 
+- Added an opt-in protected subclass protocol on `TorchEnv`
+  (`_direct_step_lifecycle: bool = False` and `_step_direct(actions)`) so
+  direct `TorchEnv` implementations owning an end-to-end CUDA graph step can
+  bypass `_step()`'s per-step `PhaseTimer`, `done.any()`/`nonzero()`, and
+  `poll_finite_validation()` synchronization while leaving the default
+  `step()` path unchanged
+  ([#2755](https://github.com/Motphys/UniLab/pull/2755)).
+- 为 `TorchEnv` 新增默认关闭的受保护子类协议钩子（`_direct_step_lifecycle: bool = False`
+  与 `_step_direct(actions)`），使自行捕获整步 CUDA graph 的直接 `TorchEnv`
+  子类可跳过 `_step()` 的逐帧 `PhaseTimer`、`done.any()`/`nonzero()` 及
+  `poll_finite_validation()` 同步，同时保持默认 `step()` 路径零变化
+  ([#2755](https://github.com/Motphys/UniLab/pull/2755))。
+- The ROCm profile declares the `render` extra (`uniraster~=0.3.4`, the same
+  compatible release as the default profile), and `uv.rocm.lock` locks it against
+  the ROCm torch build. uniraster 0.3.3 and later render through HIP on a ROCm
+  PyTorch build; since its wheel carries no compiled HIP binary, the first camera
+  image compiles the kernels with the host's `hipcc` (on `PATH` or under
+  `ROCM_PATH/bin`), so a ROCm toolkit has to be installed beside the PyTorch
+  wheels. On ROCm, `mdp.CameraImage` pairs with the `mujoco` host bridge, because
+  `mjwarp` is CUDA-only. The HIP path was not run on AMD hardware for this change.
+  ROCm 配置档声明 `render` extra（`uniraster~=0.3.4`，与默认配置档是同一兼容版本范围），
+  `uv.rocm.lock` 把它锁定在 ROCm 的 torch 构建上。uniraster 0.3.3 及之后在 ROCm PyTorch
+  构建上通过 HIP 渲染；它的 wheel 不带预编译的 HIP 二进制，第一张相机图像会用主机上的
+  `hipcc`（在 `PATH` 上或 `ROCM_PATH/bin` 下）编译内核，因此要在 PyTorch wheel 之外另装
+  ROCm 工具链。ROCm 上 `mdp.CameraImage` 与 `mujoco` host bridge 搭配，因为 `mjwarp`
+  仅支持 CUDA。本次变更没有在 AMD 硬件上运行 HIP 路径。
 - Added opt-in, low-overhead live Viser visualization during training via
   `--live-render-mode viser` (or `training.live_render_mode=viser` with
   `viser.fps`, `viser.max_envs`, `viser.port`, `viser.host`, and

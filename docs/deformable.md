@@ -1,5 +1,7 @@
 # Portable deformable training
 
+This task requires the FEM contract in the paired UniSim development build. The published 2.12.1 wheel cannot create these meshes. Soft-body support covers finite element meshes only.
+
 The `soft_gripper_lift` task uses an authored MJCF articulation and a tetrahedral object in the same UniSim `SceneCfg`. Its position-controlled gripper has three actuators, and the actor and critic observe joint state and all four soft nodes' positions and velocities. The reward measures the lowest point of the deformable object above the ground.
 
 Use a UniSim checkout with the coupled deformable adapters installed. From the UniLab checkout:

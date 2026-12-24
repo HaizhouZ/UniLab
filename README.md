@@ -13,7 +13,7 @@ Contract-driven infrastructure for robot learning across physics backends and ha
   <a href="https://arxiv.org/abs/2605.30313"><img src="https://img.shields.io/badge/CoRL-2026-orange" alt="CoRL 2026"></a>
   <a href="https://unilabsim.github.io/UniLab-doc/"><img src="https://img.shields.io/badge/docs-UniLab--doc-blue" alt="Documentation"></a>
   <a href="https://pypi.org/project/unilab/"><img src="https://img.shields.io/pypi/v/unilab" alt="PyPI"></a>
-  <a href="https://github.com/unilabsim/UniLab/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0 License"></a>
+  <a href="https://github.com/unilabsim/UniLab/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MITNC--1.0-red" alt="MITNC-1.0 License"></a>
 </p>
 
 <h3 align="center">🎉 🎉 UniLab has been accepted to <b>CoRL 2026</b>! 🎉 🎉</h3>
@@ -82,6 +82,8 @@ use the [installation guide](https://unilabsim.github.io/UniLab-doc/en/1-getting
 and [quick demo guide](https://unilabsim.github.io/UniLab-doc/en/1-getting_started/1-quick_demo.html).
 
 ## Train and evaluate
+
+FEM training requires a matching UniSim checkout. See [Franka cloth and Wuji ball grasping](docs/enjade.md) and [tetrahedral gripper training](docs/deformable.md). Soft-body support is limited to finite element meshes.
 
 ```bash
 # Train the g1 flat-walking task with MuJoCo and replay it.
@@ -196,7 +198,8 @@ For development and contribution workflows, see the
 }
 ```
 
-UniLab is released under the [Apache License 2.0](LICENSE). See the
+UniLab is released under [MITNC-1.0](LICENSE) (MIT + NO CLAUDE); Copyright (c) 2026
+UniLab Team. See the
 independent [UniSim](https://github.com/unilabsim/unisim) repository for its
 own release and citation information. The RL stack (algorithms, async runtime,
 training logging) ships inside this repository under `src/unilab/rl/`; it was

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 import torch
@@ -13,15 +14,23 @@ if TYPE_CHECKING:
     from unilab.managers.types import ManagerBasedRlEnv
 
 
+def _mesh_state(env: ManagerBasedRlEnv, mesh_name: str) -> Mapping[str, torch.Tensor]:
+    read = getattr(env.backend, "get_deformable_views", None)
+    if read is None:
+        raise RuntimeError("SoftGripperLift requires a UniSim backend with FEM node views")
+    state: Mapping[str, torch.Tensor] = read(mesh_name, device=env.device)
+    return state
+
+
 def node_state(env: ManagerBasedRlEnv, mesh_name: str) -> torch.Tensor:
     """Expose device-resident nodal positions and velocities to the policy."""
-    state = env.backend.get_deformable_views(mesh_name, device=env.device)
+    state = _mesh_state(env, mesh_name)
     return torch.cat((state["positions"].flatten(1), state["velocities"].flatten(1)), dim=1)
 
 
 def lift_reward(env: ManagerBasedRlEnv, mesh_name: str, target_height: float) -> torch.Tensor:
     """Reward clearing the ground with the entire object, not one lifted node."""
-    state = env.backend.get_deformable_views(mesh_name, device=env.device)
+    state = _mesh_state(env, mesh_name)
     clearance = state["positions"][..., 2].amin(dim=1)
     return (clearance / target_height).clamp(0.0, 1.0)
 

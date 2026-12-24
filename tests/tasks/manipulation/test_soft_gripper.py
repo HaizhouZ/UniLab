@@ -24,11 +24,17 @@ def _owner_config(backend: str):
 
 @pytest.mark.parametrize("backend", ["newton", "isaacsim", "libuipc"])
 def test_deformable_meshes_materialize_from_hydra(backend: str) -> None:
-    from unisim.scene import DeformableMesh
+    from unisim import scene as scene_api
 
     cfg = _owner_config(backend)
     env_cfg = ManagerBasedRlEnvCfg()
     overrides = EnvConfigAdapter(cfg, root_dir=ROOT).build_task_env_cfg_override()
+    if not hasattr(scene_api, "DeformableMesh"):
+        with pytest.raises(RuntimeError, match="FEM meshes require a UniSim build"):
+            apply_cfg_overrides(env_cfg, overrides)
+        return
+    from unisim.scene import DeformableMesh
+
     apply_cfg_overrides(env_cfg, overrides)
     env_cfg.validate()
     scene = env_cfg.scene

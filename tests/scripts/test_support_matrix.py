@@ -201,12 +201,13 @@ def test_platform_profiles_keep_host_and_device_boundaries_fail_closed() -> None
         assert profile.torch_devices == ("cuda",)
         assert "host Python paths are not inherited" in profile.worker_requirement
 
-    libuipc = profiles["libuipc"]
-    assert libuipc.execution.value == "host_bridge"
-    assert libuipc.process_topology.value == "in_process"
-    assert libuipc.data_plane.value == "host_bridge"
-    assert libuipc.torch_devices == ("cuda",)
-    assert libuipc.packed_host_bridge is SupportLevel.EXACT
+    if "libuipc" in profiles:
+        libuipc = profiles["libuipc"]
+        assert libuipc.execution.value == "host_bridge"
+        assert libuipc.process_topology.value == "in_process"
+        assert libuipc.data_plane.value == "host_bridge"
+        assert libuipc.torch_devices == ("cuda",)
+        assert libuipc.packed_host_bridge is SupportLevel.EXACT
 
     assert profiles["mujoco"].reset_randomization is SupportLevel.UNKNOWN
     assert profiles["mujoco"].fixed_variants is SupportLevel.UNKNOWN
@@ -347,15 +348,16 @@ def test_support_matrix_does_not_promote_unvalidated_mjwarp_entries():
 def test_generated_support_matrix_exposes_manager_owner_backends() -> None:
     from scripts.tools import support_matrix
 
-    assert "libuipc" in support_matrix.BACKENDS
-    assert tuple(backend for backend in support_matrix.BACKENDS if backend != "libuipc") == (
+    profiles = get_tensor_platform_profiles()
+    assert support_matrix.BACKENDS == (
         "mujoco",
         "motrix",
         "mtxwarp",
         "drake",
         "mjwarp",
-        "enjade",
+        *(("enjade",) if "enjade" in profiles else ()),
         "newton",
+        *(("libuipc",) if "libuipc" in profiles else ()),
         "superdex",
         "genesis",
         "isaacgym",
@@ -363,25 +365,30 @@ def test_generated_support_matrix_exposes_manager_owner_backends() -> None:
     )
 
 
-def test_enjade_configuration_is_scoped_to_walk_and_grasp_ppo() -> None:
+@pytest.mark.parametrize(
+    ("backend", "tasks"),
+    [
+        ("enjade", {"g1_walk_flat", "franka_grasp_cloth", "wuji_grasp_ball"}),
+        ("libuipc", {"soft_gripper_lift"}),
+    ],
+)
+def test_paired_ppo_owners_follow_installed_inventory(backend, tasks) -> None:
+    configs = ROOT / "src/unilab/conf/ppo/task"
+    assert {
+        path.parent.name
+        for path in configs.glob(f"*/{backend}.yaml")
+        if _load_task_owner(path)[1] == backend
+    } == tasks
+    rows = build_support_rows(ROOT)
+    if backend not in get_tensor_platform_profiles():
+        assert all(backend not in row.cells for row in rows)
+        return
     configured = {
-        (row.entrypoint_label, row.task_slug, row.cells["enjade"].level)
-        for row in build_support_rows(ROOT)
-        if row.cells["enjade"].level >= EvidenceLevel.CONFIGURED
+        (row.entrypoint_label, row.task_slug, row.cells[backend].level)
+        for row in rows
+        if row.cells[backend].level >= EvidenceLevel.CONFIGURED
     }
-    assert configured == {
-        ("PPO (torch)", slug, EvidenceLevel.CONFIGURED)
-        for slug in ("g1_walk_flat", "franka_grasp_cloth", "wuji_grasp_ball")
-    }
-
-
-def test_libuipc_configuration_is_scoped_to_coupled_gripper_ppo() -> None:
-    configured = {
-        (row.entrypoint_label, row.task_slug, row.cells["libuipc"].level)
-        for row in build_support_rows(ROOT)
-        if row.cells["libuipc"].level >= EvidenceLevel.CONFIGURED
-    }
-    assert configured == {("PPO (torch)", "soft_gripper_lift", EvidenceLevel.CONFIGURED)}
+    assert configured == {("PPO (torch)", slug, EvidenceLevel.CONFIGURED) for slug in tasks}
 
 
 def test_drake_scoped_owner_stays_configured_until_training_validation() -> None:

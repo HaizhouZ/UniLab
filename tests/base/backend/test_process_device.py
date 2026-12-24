@@ -99,16 +99,8 @@ def test_libuipc_process_device_follows_rank_learner_device(
     assert selected == [3]
 
 
-def test_cuda_only_host_bridge_auto_rejects_cpu_carrier(monkeypatch: pytest.MonkeyPatch) -> None:
-    # A native GPU solver can use a host bridge without declaring CPU carriers.
-    profile = dataclasses.replace(
-        process_device.get_tensor_platform_profiles()["mujoco"],
-        adapter="libuipc",
-        torch_devices=("cuda",),
-    )
-    monkeypatch.setattr(
-        process_device, "get_tensor_platform_profiles", lambda: {"libuipc": profile}
-    )
+@pytest.mark.usefixtures("cuda_host_bridge")
+def test_cuda_only_host_bridge_auto_rejects_cpu_carrier() -> None:
     for device in ("cpu", "mps"):
         with pytest.raises(ValueError, match="not supported"):
             apply_collector_tensor_device_override(
@@ -120,6 +112,7 @@ def test_cuda_only_host_bridge_auto_rejects_cpu_carrier(monkeypatch: pytest.Monk
     assert routed["collector_tensor_device"] == "cuda:3"
 
 
+@pytest.mark.usefixtures("cuda_host_bridge")
 def test_libuipc_device_io_uses_native_placement(monkeypatch: pytest.MonkeyPatch) -> None:
     from unilab.training.tensor_runtime import resolve_recorded_collector_tensor_device
 

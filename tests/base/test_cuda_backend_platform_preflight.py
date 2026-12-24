@@ -82,6 +82,7 @@ def test_host_bridge_backends_do_not_require_torch_cuda(
         ("isaacsim", {"isaacsim_device_id": 1}, "valid", "does not match the learner's"),
     ],
 )
+@pytest.mark.usefixtures("cuda_host_bridge")
 def test_cuda_only_failures_happen_before_construction(
     fake_cuda: list[int],
     backend_calls: list[dict[str, object]],
@@ -108,6 +109,16 @@ def test_cuda_only_failures_happen_before_construction(
     assert "platform=" in message
     assert backend_calls == []
     assert fake_cuda == []
+
+
+@pytest.mark.parametrize("backend", ["enjade", "libuipc"])
+def test_missing_paired_adapter_fails_before_construction(
+    backend: str, monkeypatch: pytest.MonkeyPatch, backend_calls: list[dict[str, object]]
+) -> None:
+    monkeypatch.setattr(backend_factory, "get_tensor_platform_profiles", lambda: {})
+    with pytest.raises(RuntimeError, match=f"paired UniSim build with the {backend} adapter"):
+        backend_factory.create_backend(backend, _Scene(), 1, 0.005)
+    assert backend_calls == []
 
 
 def test_cuda_only_backend_can_construct_with_valid_cuda_device(
