@@ -16,6 +16,8 @@ _TASK_REGISTRY_MODULES = (
     "unilab.tasks.locomotion.go2",
     "unilab.tasks.locomotion.g1",
     "unilab.tasks.manipulation.franka",
+    "unilab.tasks.manipulation.wuji",
+    "unilab.tasks.manipulation.soft_gripper",
     "unilab.tasks.motion_tracking.g1",
 )
 

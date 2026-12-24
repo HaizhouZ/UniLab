@@ -120,7 +120,7 @@ def test_cuda_only_host_bridge_auto_rejects_cpu_carrier(monkeypatch: pytest.Monk
     assert routed["collector_tensor_device"] == "cuda:3"
 
 
-def test_libuipc_device_io_uses_native_placement() -> None:
+def test_libuipc_device_io_uses_native_placement(monkeypatch: pytest.MonkeyPatch) -> None:
     from unilab.training.tensor_runtime import resolve_recorded_collector_tensor_device
 
     env = {"libuipc_device_io": True, "collector_tensor_device": "cuda:0"}
@@ -129,11 +129,14 @@ def test_libuipc_device_io_uses_native_placement() -> None:
     ) == {"libuipc_device_io": True}
     assert env["collector_tensor_device"] == "cuda:0"
     assert not process_device.is_host_bridge_backend("libuipc", env)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     assert resolve_recorded_collector_tensor_device("libuipc", env) is None
-    assert (
-        resolve_recorded_collector_tensor_device("libuipc", {"collector_tensor_device": "cuda:0"})
-        == "cuda:0"
-    )
+    bridge_env = {"collector_tensor_device": "cuda:0"}
+    with pytest.raises(ValueError, match="requires CUDA"):
+        resolve_recorded_collector_tensor_device("libuipc", bridge_env)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "device_count", lambda: 1)
+    assert resolve_recorded_collector_tensor_device("libuipc", bridge_env) == "cuda:0"
     with pytest.raises(ValueError, match="requires training.collector_tensor_device=auto"):
         apply_collector_tensor_device_override(
             env, "libuipc", collector_tensor_device="cpu", learner_device="cuda:3"

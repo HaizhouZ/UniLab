@@ -362,7 +362,14 @@ def test_offpolicy_g1_walk_flat_env_cfg_override_has_rewards_and_events():
     assert env_cfg_override["rewards"]["tracking_lin_vel"]["weight"] == pytest.approx(2.0)
 
 
-def test_host_bridge_env_overrides_auto_follow_automatic_learner_cuda(monkeypatch):
+@pytest.mark.parametrize(("visible", "ppo_device"), [(None, "cuda:2"), ("2", "cuda:0")])
+def test_host_bridge_env_overrides_auto_follow_automatic_learner_cuda(
+    monkeypatch, visible, ppo_device
+):
+    if visible is None:
+        monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    else:
+        monkeypatch.setenv("CUDA_VISIBLE_DEVICES", visible)
     offpolicy_cfg = _offpolicy_cfg(["task=g1_walk_flat/mujoco"])
     ppo_cfg = _ppo_cfg(["task=g1_walk_flat/mujoco", "training.device=cuda:2"])
     ppo_mod = _train_rsl_rl(monkeypatch)
@@ -376,7 +383,7 @@ def test_host_bridge_env_overrides_auto_follow_automatic_learner_cuda(monkeypatc
 
     assert offpolicy_override is not None
     assert offpolicy_override["collector_tensor_device"] == "cuda:2"
-    assert ppo_override["collector_tensor_device"] == "cuda:2"
+    assert ppo_override["collector_tensor_device"] == ppo_device
 
 
 def test_host_bridge_env_overrides_explicit_cpu_carrier_with_cuda_learner_fails_closed(

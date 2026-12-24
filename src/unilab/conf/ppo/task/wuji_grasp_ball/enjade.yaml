@@ -10,8 +10,9 @@ training:
   no_play: true
 
 env:
-  enjade_sweeps: 5
-  enjade_solver_inner: 10
+  # Refresh contact constraints often enough to keep the resting ball stable.
+  enjade_sweeps: 8
+  enjade_solver_inner: 5
   enjade_sensors:
     object: {kind: deformable, object: ball}
     first: {kind: position, link: right_finger1_tip_link}

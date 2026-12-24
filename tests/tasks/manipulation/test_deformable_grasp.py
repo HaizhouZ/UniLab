@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+from itertools import combinations
 from pathlib import Path
 
+import numpy as np
 import pytest
 import torch
 from hydra import compose, initialize_config_dir
@@ -13,6 +16,45 @@ from unilab.base.config_adapter import EnvConfigAdapter
 from unilab.tasks.manipulation.deformable_grasp import grasp_score
 
 ROOT = Path(__file__).resolve().parents[3]
+
+
+@pytest.mark.slow
+def test_wuji_cached_collision_surfaces() -> None:
+    path = ROOT / "cache/enjade/wuji.npz"
+    if not path.is_file():
+        pytest.skip("Prepare the native Wuji grasp model")
+    with np.load(path) as model:
+        cells = model["tet_indices"]
+        surface = model["surface_tri_indices"]
+        owners = model["vertex_body"][surface]
+        metadata = json.loads(str(model["metadata"]))
+        assert metadata["contact"]["self_contact"]
+        assert isinstance(metadata["contact"].get("soft_self_contact"), bool), (
+            "Rebuild Wuji with the current EnJade SDK to configure surface self-contact"
+        )
+        flags = model["particle_flags"]
+        ball = np.unique(cells)
+        assert len(ball) == 158
+        points = model["rest"][ball].astype(np.float64)
+        support = points[points[:, 2] <= points[:, 2].min() + 1e-7]
+        assert len(support) == 3, "Rebuild Wuji with a level support triangle"
+        center = np.average(points, axis=0, weights=model["particle_mass"][ball])
+        np.testing.assert_allclose(support[:, :2].mean(axis=0), center[:2], atol=1e-6)
+        np.testing.assert_array_equal(flags[ball], 1)
+        np.testing.assert_array_equal(flags[model["vertex_body"] >= 0] & 2, 0)
+        palm = metadata["bodies"][metadata["body_aliases"]["right_palm_link"]]
+        assert [shape["kind"] for shape in palm["primitives"]] == ["box"]
+        surface = surface[(owners < 0).all(axis=1)]
+    faces = np.concatenate([cells[:, face] for face in combinations(range(4), 3)])
+    unique, counts = np.unique(np.sort(faces, axis=1), axis=0, return_counts=True)
+    assert counts.max() <= 2
+    boundary = unique[counts == 1]
+    assert len(surface) == len(boundary) > 0
+    np.testing.assert_array_equal(
+        np.unique(np.sort(surface, axis=1), axis=0),
+        boundary,
+        err_msg="Rebuild the cached Wuji model with the current EnJade SDK",
+    )
 
 
 def test_success_requires_opposition_clearance_and_low_speed() -> None:
@@ -60,6 +102,19 @@ def test_grasp_owner_rollout_and_selected_reset(slug, asset, actions, width) -> 
             return env.scene.read_plan.sensor_tensor_views("robot", ("object",)).values["object"]
 
         initial = read_object().clone()
+        if asset == "wuji":
+            # A resting ball must not launch itself out of the grasp region.
+            idle = torch.zeros((2, actions), device=env.device)
+            centers = []
+            for _ in range(32):
+                env.step(idle)
+                centers.append(read_object()[:, :3].clone())
+            displacement = torch.stack(centers) - initial[:, :3]
+            radius = cfg.env.metrics.success.params.radius
+            assert torch.linalg.vector_norm(displacement, dim=-1).max() < radius
+            env.reset()
+            env.set_episode_length_buf(torch.zeros(2, dtype=torch.long, device=env.device))
+            torch.testing.assert_close(read_object(), initial)
         for _ in range(4):
             state = env.step(torch.full((2, actions), 0.1, device=env.device))
             assert torch.isfinite(state.obs["obs"]).all()

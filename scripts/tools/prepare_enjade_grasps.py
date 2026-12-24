@@ -60,20 +60,31 @@ def franka(source: Path):
     return model
 
 
-def _ball():
+def _ball(*, surface_self_contact: bool = False):
     """Build a 158-node elastic solid with lumped mass from tetrahedron volumes."""
     from enjade.model.scene import ContactSettings, Model
     from scipy.spatial import Delaunay
 
-    def shell(n):
-        i = np.arange(n) + 0.5
-        z = 1 - 2 * i / n
+    # A single off-axis lowest vertex makes the resting ball roll. Use
+    # threefold symmetry so a level triangle supports the center of mass.
+    def shell(count: int, *, phase: float = 0.0, pole: bool = False) -> np.ndarray:
+        i = np.arange(count)
+        z = (3 * i + 1.5) * 2 / (3 * count + int(pole)) - 1
         r = np.sqrt(1 - z**2)
-        angle = np.pi * (3 - np.sqrt(5)) * i
-        return np.column_stack((r * np.cos(angle), r * np.sin(angle), z))
+        angle = np.pi * (3 - np.sqrt(5)) * i / 3 + phase
+        rings = [
+            np.column_stack((r * np.cos(angle + a), r * np.sin(angle + a), z))
+            for a in np.arange(3) * (2 * np.pi / 3)
+        ]
+        if pole:
+            rings.append(np.array([[0.0, 0.0, 1.0]]))
+        return np.vstack(rings)
 
     radius = 0.032
-    vertices = np.vstack((shell(124), 0.56 * shell(33), np.zeros(3))) * radius
+    # Stagger the two shells to avoid coplanar tetrahedra.
+    outer = shell(41, pole=True)
+    inner = 0.56 * shell(11, phase=np.pi / 3)
+    vertices = np.vstack((outer, inner, np.zeros(3))) * radius
     vertices += (0.103, 0.002, radius + 0.0005)
     cells = Delaunay(vertices).simplices.copy()
     v = vertices[cells]
@@ -87,14 +98,24 @@ def _ball():
         mass=mass,
         solid=(1e5, 0.3, 0.001),
         planes=[(0, 0, 1, 0)],
-        contact=ContactSettings(friction=0.85, plane_friction=0.85, capacity=32768),
+        contact=ContactSettings(
+            friction=0.85,
+            plane_friction=0.85,
+            capacity=32768,
+            soft_self_contact=surface_self_contact,
+        ),
         name="ball",
     )
 
 
-def wuji(urdf: Path):
-    """Mount the official right hand on a vertical slide and attach a soft ball."""
+def wuji(urdf: Path, *, surface_self_contact: bool = False):
+    """Mount the official right hand on a vertical slide and attach a soft ball.
+
+    Fit an analytic palm box and finger capsules to the vendor
+    collision meshes while retaining the URDF inertial tensors.
+    """
     import trimesh
+    from enjade.model.primitive import Primitive
     from enjade.model.robot import load_urdf
 
     tree = ET.parse(urdf)
@@ -110,21 +131,66 @@ def wuji(urdf: Path):
     for finger in range(1, 6):
         pose = (0.65, 0.0, 0.1, 0.1) if finger == 1 else (0.32, 0, 0.4, 0.35)
         q.update({f"right_finger{finger}_joint{i}": x for i, x in enumerate(pose, 1)})
+    for link in root.findall("./link"):
+        lname = link.attrib["name"]
+        for col in link.findall("./collision"):
+            geom = col.find("./geometry")
+            mesh_el = geom.find("./mesh") if geom is not None else None
+            if mesh_el is None:
+                continue
+            shape = trimesh.load_mesh(urdf.parent / mesh_el.attrib["filename"], process=True)
+            to_origin, extents = trimesh.bounds.oriented_bounds(shape)
+            t_obb = np.linalg.inv(to_origin)
+            order = np.argsort(extents)
+            rot = t_obb[:3, :3][:, order].copy()
+            if np.linalg.det(rot) < 0:
+                rot[:, 0] = -rot[:, 0]
+            ext = extents[order]
+            trans = t_obb[:3, 3]
+            orig_el = col.find("./origin")
+            t_col = np.eye(4)
+            if orig_el is not None:
+                if "xyz" in orig_el.attrib:
+                    t_col[:3, 3] = [float(x) for x in orig_el.attrib["xyz"].split()]
+                if "rpy" in orig_el.attrib:
+                    r, p, y = [float(x) for x in orig_el.attrib["rpy"].split()]
+                    t_col[:3, :3] = trimesh.transformations.euler_matrix(r, p, y)[:3, :3]
+            t_final = t_col @ np.block([[rot, trans[:, None]], [np.zeros((1, 3)), np.ones((1, 1))]])
+            rpy = trimesh.transformations.euler_from_matrix(t_final[:3, :3])
+            if orig_el is None:
+                orig_el = ET.SubElement(col, "origin")
+            orig_el.set("xyz", " ".join(f"{v:.7f}" for v in t_final[:3, 3]))
+            orig_el.set("rpy", " ".join(f"{v:.7f}" for v in rpy))
+            geom.remove(mesh_el)
+            if "palm" in lname:
+                box_el = ET.SubElement(geom, "box")
+                box_el.set("size", " ".join(f"{v:.7f}" for v in ext))
+            else:
+                radius = (
+                    0.5 * min(ext[0], ext[1])
+                    if (ext[1] / max(ext[0], 1e-6) > 1.3)
+                    else 0.25 * (ext[0] + ext[1])
+                )
+                cyl_el = ET.SubElement(geom, "cylinder")
+                cyl_el.set("radius", f"{radius:.7f}")
+                cyl_el.set("length", f"{ext[2]:.7f}")
     with tempfile.TemporaryDirectory() as tmp:
-        # Only collision surfaces enter the solver. Sample support points from
-        # the vendor meshes and retain the URDF inertial tensors unchanged.
-        directions = trimesh.creation.icosphere(subdivisions=1).vertices
-        for i, mesh in enumerate(root.findall("./link/collision/geometry/mesh")):
-            shape = trimesh.load_mesh(urdf.parent / mesh.attrib["filename"], process=True)
-            support = np.argmax(shape.vertices @ directions.T, axis=0)
-            path = Path(tmp) / f"{i}.obj"
-            points = np.unique(shape.vertices[support].round(5), axis=0)
-            trimesh.convex.convex_hull(points).export(path)
-            mesh.set("filename", str(path))
         path = Path(tmp) / "hand.urdf"
         tree.write(path)
-        robot = load_urdf(path, joint_positions=q)
-    model = robot.to_model(_ball())
+        robot = load_urdf(path, joint_positions=q, analytic=True)
+    for body in robot.bodies:
+        body.primitives = tuple(
+            Primitive.capsule(
+                float(p.size[0]),
+                max(0.0, float(p.size[1]) - float(p.size[0])),
+                translation=p.translation,
+                rotation=p.rotation,
+            )
+            if p.kind.value == "cylinder"
+            else p
+            for p in body.primitives
+        )
+    model = robot.to_model(_ball(surface_self_contact=surface_self_contact))
     # Match the demo's palm and same-digit exclusions, retaining inter-digit contact.
     digits = [body.name.split("_")[1] for body in model.bodies]
     model.data.excluded_body_pairs = np.asarray(
@@ -150,11 +216,20 @@ if __name__ == "__main__":
         "--wuji-urdf", type=Path, default=CACHE / "wuji-hand-description/urdf/right.urdf"
     )
     parser.add_argument("--task", choices=("franka", "wuji", "both"), default="both")
+    parser.add_argument(
+        "--wuji-surface-self-contact",
+        action="store_true",
+        help="Allow nonadjacent features of the Wuji ball surface to collide.",
+    )
     args = parser.parse_args()
     CACHE.mkdir(parents=True, exist_ok=True)
     for name, build, source in (("franka", franka, args.enjade), ("wuji", wuji, args.wuji_urdf)):
         if args.task in {name, "both"}:
-            model = build(source)
+            model = (
+                wuji(source, surface_self_contact=args.wuji_surface_self_contact)
+                if name == "wuji"
+                else build(source)
+            )
             model.validate()
             output = CACHE / f"{name}.npz"
             model.save(output)
