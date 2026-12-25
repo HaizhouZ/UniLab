@@ -12,6 +12,7 @@ from unilab.base.process_device import (
     configure_backend_process_device,
     resolve_backend_process_device,
 )
+from unilab.base.scene import SceneCfg
 
 
 class _Scene:
@@ -119,6 +120,13 @@ def test_missing_paired_adapter_fails_before_construction(
     with pytest.raises(RuntimeError, match=f"paired UniSim build with the {backend} adapter"):
         backend_factory.create_backend(backend, _Scene(), 1, 0.005)
     assert backend_calls == []
+
+
+def test_enjade_requests_independent_world_recovery(monkeypatch, backend_calls) -> None:
+    monkeypatch.setattr(backend_factory, "_validate_cuda_only_backend_platform", lambda *_: None)
+    scene = SceneCfg(model_file="robot.npz")
+    backend_factory.create_backend("enjade", scene, 2, 0.005)
+    assert backend_calls[0]["kwargs"]["enjade_recover_world_errors"] is True
 
 
 def test_cuda_only_backend_can_construct_with_valid_cuda_device(

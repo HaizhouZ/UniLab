@@ -27,6 +27,12 @@ PyPI 版本变更与未发布变更；发布日期采用 PyPI 上传日期。完
 
 ### Changed / 变更
 
+- EnJade training now terminates only the affected rows on recoverable simulation
+  errors. These rows receive zero reward and report `simulation_error` and
+  `failed_frame` in step info. Fatal errors still stop the run.
+  EnJade 训练遇到可恢复的仿真错误时，仅终止出错环境并将该步奖励置零。
+  步进信息保留错误码和失败帧。不可恢复的错误仍会中断训练。
+
 - PPO can launch one worker per visible CUDA device and bind each worker before
   backend initialization.
   PPO 可为每个可见 CUDA 设备启动一个进程，并在后端初始化前绑定设备。

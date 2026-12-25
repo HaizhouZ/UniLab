@@ -387,6 +387,7 @@ def create_backend(
         if gpu_max_convexhull_pairs is not None:
             kwargs["max_convexhull_pairs"] = gpu_max_convexhull_pairs
     if backend_type == "enjade":
+        kwargs.setdefault("enjade_recover_world_errors", True)
         # EntityCfg contains Manager selectors. Physical entities and scene
         # overrides are still validated by the adapter.
         scene = replace(scene, entities={})

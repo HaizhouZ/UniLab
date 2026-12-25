@@ -1405,6 +1405,29 @@ def test_step_publishes_fixed_width_reward_components_for_tensor_collectors() ->
     env.close()
 
 
+def test_recovered_simulation_failure_resets_manager_and_reward_components(monkeypatch) -> None:
+    env, backend = _make_env()
+    env.reset()
+    env.set_episode_length_buf(torch.zeros(2, dtype=torch.int64))
+    step = backend.step_tensor
+
+    def recover(ctrl, nsteps):
+        step(ctrl, nsteps)
+        return {
+            "simulation_error": torch.tensor([32, 0], dtype=torch.int32),
+            "failed_frame": torch.tensor([1, 0], dtype=torch.int32),
+        }
+
+    monkeypatch.setattr(backend, "step_tensor", recover)
+    state = env.step(torch.tensor([[0.25], [0.75]]))
+    assert state.terminated.tolist() == [True, False]
+    assert state.info["steps"].tolist() == [0, 1]
+    assert state.reward[0] == 0 and state.reward[1] > 0
+    assert state.info["reward_components"].tolist() == [[0.0], [0.75]]
+    assert state.info["simulation_error"].tolist() == [32, 0]
+    env.close()
+
+
 def test_deferred_episode_metrics_flush_at_fixed_step_without_reset() -> None:
     cfg = _make_cfg(
         include_optional_managers=False,

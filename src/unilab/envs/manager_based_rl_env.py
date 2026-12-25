@@ -1642,6 +1642,10 @@ class ManagerBasedRlEnv(TorchEnv):
 
         with timer.phase("update_state_reward"):
             self.reward_buf = self._compute_rewards()
+            if "simulation_error" in state.info:
+                failed = state.info["simulation_error"] != 0
+                self.reward_buf.masked_fill_(failed, 0.0)
+                self.reward_manager.step_rewards.masked_fill_(failed[:, None], 0.0)
             reward_timing = getattr(self.reward_manager, "last_step_timing_ms", {})
             state.info["update_state_timing"].update(reward_timing)
             timing.update(reward_timing)
@@ -1764,6 +1768,10 @@ class ManagerBasedRlEnv(TorchEnv):
         else:
             self.reset_terminated.copy_(terminated)
             self.reset_time_outs.copy_(time_outs)
+        if "simulation_error" in self.extras:
+            failed = self.extras["simulation_error"] != 0
+            self.reset_terminated.logical_or_(failed)
+            self.reset_time_outs.masked_fill_(failed, False)
         torch.logical_or(self.reset_terminated, self.reset_time_outs, out=self.reset_buf)
 
     def _compute_rewards(self) -> torch.Tensor:

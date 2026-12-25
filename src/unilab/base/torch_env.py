@@ -521,6 +521,8 @@ class TorchEnv(ABEnv):
             # previous one before the backend call so unsupported or failed steps
             # cannot expose stale completion metadata.
             self._state.info.pop("completion", None)
+            self._state.info.pop("simulation_error", None)
+            self._state.info.pop("failed_frame", None)
             backend_result = self.advance_physics(ctrl)
         pending_completion = self._backend_step_completion(backend_result)
         # Publish the receipt before update_state so public transition consumers
@@ -529,6 +531,14 @@ class TorchEnv(ABEnv):
 
         try:
             self._gate_backend_step_completion(pending_completion)
+            failed = None
+            if backend_result is not None and "simulation_error" in backend_result:
+                # UniSim has restored safe state for these rows. Publish the
+                # original failure before Manager computes its reset flags.
+                for key in ("simulation_error", "failed_frame"):
+                    self._validate_vector(backend_result[key], key, torch.int32)
+                    self._state.info[key] = backend_result[key]
+                failed = backend_result["simulation_error"] != 0
             if self._cfg.mjwarp_overflow_check_interval > 0:
                 # This host read belongs after the complete control interval,
                 # before Manager reads and outside the autoreset capture segment.
@@ -538,6 +548,9 @@ class TorchEnv(ABEnv):
 
             with timer.phase("update_state"):
                 self._state = self.update_state(self._state)
+                if failed is not None:
+                    self._state.terminated.logical_or_(failed)
+                    self._state.reward.masked_fill_(failed, 0.0)
         finally:
             self._pending_backend_step_completion = None
         if self._nan_guard is not None:
@@ -567,6 +580,9 @@ class TorchEnv(ABEnv):
             self._step_counter_tensor.fill_(self.step_counter)
         truncated = self._compute_truncated(self._state)
         self._state.truncated.logical_or_(truncated)
+        if failed is not None:
+            # Never bootstrap a time-out from a recovered simulation state.
+            self._state.truncated.masked_fill_(failed, False)
 
         # Preserve the semantic autoreset gate: an empty done mask must not
         # consume reset RNG or publish a terminal carrier. When update_state
@@ -672,6 +688,7 @@ class TorchEnv(ABEnv):
 
         backend_result: dict[str, Any] | None = None
         backend_timing: dict[str, Any] = {}
+        failures: dict[str, torch.Tensor] = {}
         final_completion: CompletionToken | None = None
         final_substep = self._cfg.sim_substeps - 1
         publishes_receipts: bool | None = None
@@ -690,6 +707,16 @@ class TorchEnv(ABEnv):
                 )
             if result is not None:
                 backend_result = result
+                if "simulation_error" in result:
+                    # A later successful substep cannot undo an earlier failure.
+                    keep = failures["simulation_error"] != 0 if failures else None
+                    for key in ("simulation_error", "failed_frame"):
+                        self._validate_vector(result[key], key, torch.int32)
+                        failures[key] = (
+                            result[key].clone()
+                            if keep is None
+                            else torch.where(keep, failures[key], result[key])
+                        )
                 for key, value in result.get("timing", {}).items():
                     backend_timing[key] = backend_timing.get(key, 0.0) + value
             if substep < final_substep:
@@ -701,7 +728,7 @@ class TorchEnv(ABEnv):
 
         if backend_result is None:
             return None
-        return {"timing": backend_timing, "completion": final_completion}
+        return {"timing": backend_timing, "completion": final_completion, **failures}
 
     def advance_physics(self, ctrl: torch.Tensor) -> dict[str, Any] | None:
         """Advance one control interval with an already validated control.

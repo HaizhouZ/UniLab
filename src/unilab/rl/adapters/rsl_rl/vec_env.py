@@ -273,6 +273,9 @@ class RslRlVecEnvAdapter:
 
         if "log" in state.info:
             infos["log"] = state.info["log"]
+        for key in ("simulation_error", "failed_frame"):
+            if key in state.info:
+                infos[key] = _to_policy_tensor(state.info[key], self.device)
 
         return self._obs_to_tensordict(state.obs), rewards, dones, infos
 

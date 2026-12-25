@@ -22,6 +22,7 @@ from unisim.backend.base import (
     TensorLifecycleCapabilities,
     TensorRuntimeDiagnostic,
 )
+from unisim.errors import BackendError
 
 import unilab.base.phase_timer as phase_timer_module
 from unilab.base.base import EnvCfg, EnvPlayCapabilities
@@ -622,6 +623,69 @@ def test_partial_autoreset_preserves_non_done_rows() -> None:
     torch.testing.assert_close(state.info["steps"], torch.tensor([0, 1, 0], dtype=torch.int64))
     assert state.final_observation is not None
     torch.testing.assert_close(state.final_observation["obs"][[0, 2]], torch.ones((2, 3)))
+
+
+def _failure(codes: list[int], frames: list[int]) -> dict[str, torch.Tensor]:
+    return {
+        "simulation_error": torch.tensor(codes, dtype=torch.int32),
+        "failed_frame": torch.tensor(frames, dtype=torch.int32),
+    }
+
+
+def test_recovered_simulation_error_resets_only_failed_row_and_clears_info() -> None:
+    backend = _backend()
+    backend.step_tensor.side_effect = [_failure([0, 32, 0], [0, 111, 0]), None]
+    env = _StubTorchEnv(backend=backend, terminate=False)
+    env.init_state()
+    env.reset_ids.clear()
+    state = env.step(_actions(env))
+    assert state.terminated.tolist() == [False, True, False]
+    assert state.reward.tolist() == [2.0, 0.0, 2.0]
+    assert state.info["failed_frame"].tolist() == [0, 111, 0]
+    assert state.obs["obs"][:, 0].tolist() == [1.0, -1.0, 1.0]
+    state = env.step(_actions(env))
+    assert not state.terminated.any()
+    assert "simulation_error" not in state.info and "failed_frame" not in state.info
+    assert [ids.tolist() for ids in env.reset_ids] == [[1]]
+    assert state.info["steps"].tolist() == [2, 1, 2]
+
+
+def test_fatal_backend_error_propagates_without_autoreset() -> None:
+    backend = _backend()
+    backend.step_tensor.side_effect = BackendError("global failure")
+    env = _StubTorchEnv(backend=backend, terminate=False)
+    env.init_state()
+    env.reset_ids.clear()
+    with pytest.raises(BackendError, match="global failure"):
+        env.step(_actions(env))
+    assert not env.reset_ids
+    assert env.step_counter == 0
+
+
+def test_substeps_retain_first_failure_and_override_timeouts() -> None:
+    class _FeedbackEnv(_StubTorchEnv):
+        @property
+        def requires_substep_state_feedback(self) -> bool:
+            return True
+
+        def apply_substep_action(self) -> torch.Tensor:
+            return _actions(self)
+
+    backend = _backend()
+    backend.step_tensor.side_effect = [
+        _failure([0, 32, 0], [0, 111, 0]),
+        _failure([2, 16, 0], [9, 1, 0]),
+        None,
+    ]
+    cfg = _StubCfg(ctrl_dt=0.3, max_episode_seconds=0.3)
+    env = _FeedbackEnv(cfg=cfg, backend=backend, terminate=False)
+    env.init_state()
+    state = env.step(_actions(env))
+    assert state.terminated.tolist() == [True, True, False]
+    assert state.truncated.tolist() == [False, False, True]
+    assert state.reward.tolist() == [0.0, 0.0, 2.0]
+    assert state.info["simulation_error"].tolist() == [2, 32, 0]
+    assert state.info["failed_frame"].tolist() == [9, 111, 0]
 
 
 def test_manual_autoreset_disabled_keeps_terminal_state() -> None:
