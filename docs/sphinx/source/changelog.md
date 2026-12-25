@@ -21,9 +21,9 @@ PyPI 版本变更与未发布变更；发布日期采用 PyPI 上传日期。完
   ball grasping with the matching UniSim development build.
   配套使用 UniSim 开发版时，可通过 EnJade 进行 G1 行走、Franka 抓布和 Wuji 抓球的无渲染 PPO 训练。
 - Added the `SoftGripperLift` PPO task for tetrahedral FEM meshes on Newton,
-  Isaac Sim and libuipc. The released UniSim 2.12.1 package lacks this contract.
+  Isaac Sim and libuipc. The released UniSim 2.13.0 package lacks this contract.
   新增基于四面体有限元网格的 `SoftGripperLift` PPO 任务，支持 Newton、Isaac Sim 和
-  libuipc。已发布的 UniSim 2.12.1 尚未提供该契约。
+  libuipc。已发布的 UniSim 2.13.0 尚未提供该契约。
 
 ### Changed / 变更
 
@@ -36,6 +36,75 @@ PyPI 版本变更与未发布变更；发布日期采用 PyPI 上传日期。完
 - PPO can launch one worker per visible CUDA device and bind each worker before
   backend initialization.
   PPO 可为每个可见 CUDA 设备启动一个进程，并在后端初始化前绑定设备。
+
+## 1.8.0 (2026-12-25)
+
+### Breaking Changes / 破坏性变更
+
+- Removed the six non-priority physics backends (`genesis`, `newton`, `drake`,
+  `superdex`, `isaacsim`, `isaacgym`) and legacy `native_h2d` staging from
+  UniLab configs, CLI, optional extras, and backend factory; UniLab now focuses
+  on `mujoco`, `mjwarp`, `motrix`, and `mtxwarp`. 移除六个非优先物理后端
+  （`genesis`、`newton`、`drake`、`superdex`、`isaacsim`、`isaacgym`）及旧版
+  `native_h2d` 中转路径；UniLab 聚焦 `mujoco`、`mjwarp`、`motrix` 与
+  `mtxwarp`。
+- Removed the duplicate `critic.terms.sac_base_lin_vel` observation term from
+  `g1_motion_tracking` (`flashsac` and `sac` base configs). Because
+  `env.observations` is in the strict Sim2Sim `DENYLIST`, pre-v1.8
+  `g1_motion_tracking` checkpoints expect the old critic observation layout and
+  require retraining or explicitly restoring `sac_base_lin_vel` in the critic
+  config when evaluating legacy checkpoints. 从 `g1_motion_tracking`
+  （`flashsac` 与 `sac` 基础配置）中移除了重复的
+  `critic.terms.sac_base_lin_vel` 观测项。由于 `env.observations` 属于严格的
+  Sim2Sim `DENYLIST`，v1.8 之前的 `g1_motion_tracking` checkpoint 依赖旧的
+  critic 观测维度，需重新训练或在评估旧 checkpoint 时显式恢复该 critic 观测项。
+
+### Added / 新增
+
+- Added the multi-backend MDP compiler (`unilab.compiler`) with `TaskIR`,
+  automatic symbolic/functional manager tracing, DCE/CSE/scratch-arena passes,
+  counter-based GPU PRNG, differential parity and CUDA-graph capture
+  verification (`verifier.py`), and four interchangeable backends: Route A
+  (`inductor` whole-stage `torch.compile`), Route B1 (`triton` megakernels),
+  Route B2 (`warp` megakernels), and Route C (`agent_cuda` NVCC-cached CUDA
+  megakernels, default on `g1_motion_tracking/mjwarp` with fail-closed
+  fallback). 新增多后端 MDP 编译器（`unilab.compiler`），包含 `TaskIR`、
+  Manager 自动符号/函数式追踪、DCE/CSE/静态工作区优化、基于计数器的 GPU PRNG、
+  数值差分与 CUDA Graph 捕获验证（`verifier.py`），以及四种可互换编译后端：
+  Route A（`inductor` 整阶段 `torch.compile`）、Route B1（`triton` 融合核）、
+  Route B2（`warp` 融合核）与 Route C（`agent_cuda` 基于 NVCC 磁盘缓存的 CUDA
+  融合核，在 `g1_motion_tracking/mjwarp` 默认启用并在不支持的项上 fail-closed
+  回退）。
+- Added the `CompiledRolloutEnv` / `RolloutTensorBuffers` contract
+  (`unilab.base.contracts.rollout`), the single-process dual-stream
+  `ColocatedOffPolicyRunner` capturing actor exploration + environment
+  `step_in_place()` + `DirectDeviceReplay` Triton scatter/sample kernels into a
+  unified rollout CUDA Graph overlapped with the fused FlashSAC learner graph.
+  新增 `CompiledRolloutEnv` / `RolloutTensorBuffers` 契约
+  （`unilab.base.contracts.rollout`）与单进程双流 `ColocatedOffPolicyRunner`，
+  将 actor 探索、环境 `step_in_place()` 与 `DirectDeviceReplay` Triton
+  写入/采样核捕获进统一 rollout CUDA Graph，并与融合后的 FlashSAC learner graph
+  重叠执行。
+
+### Changed / 变更
+
+- Pruned retired non-priority backends (`genesis`, `newton`, `drake`,
+  `superdex`, `isaacsim`, `isaacgym`) and legacy `native_h2d` staging, focusing
+  the runtime on `mujoco`, `mjwarp`, `motrix`, and `mtxwarp`; raised the
+  `unisim-core` floor to `~=2.13.0` across both the CUDA and ROCm tracks
+  (pinning `unisim-core 2.13.0` in `uv.lock` and `uv.rocm.lock` for
+  [unilabsim/unisim#643](https://github.com/unilabsim/unisim/pull/643));
+  de-bloated entity/manager hot paths with direct kinematics views, active XML
+  sensor pruning, opt-in diagnostics (`enable_diagnostics=false`), and
+  device-safe `G1PenaltyCurriculum` (`ResetSelection`). 移除已退役的非优先后端
+  （`genesis`、`newton`、`drake`、`superdex`、`isaacsim`、`isaacgym`）与旧版
+  `native_h2d` 中转路径，聚焦 `mujoco`、`mjwarp`、`motrix` 与 `mtxwarp`；将
+  CUDA 与 ROCm 双轨的 `unisim-core` 依赖下限提升至 `~=2.13.0`（在 `uv.lock`
+  与 `uv.rocm.lock` 中锁定 `unisim-core 2.13.0`，对应
+  [unilabsim/unisim#643](https://github.com/unilabsim/unisim/pull/643)）；通过
+  直读运动学视图、XML 活跃传感器裁剪、默认关闭诊断开销
+  （`enable_diagnostics=false`）及设备端 `G1PenaltyCurriculum`
+  （`ResetSelection`）精简实体与 Manager 热路径。
 
 ## 1.7.3 (2026-12-23)
 

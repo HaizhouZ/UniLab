@@ -1,14 +1,14 @@
 # Portable deformable training
 
-This task requires the FEM contract in the paired UniSim development build. The published 2.12.1 wheel cannot create these meshes. Soft-body support covers finite element meshes only.
+This task requires the FEM contract in the paired UniSim development build. The published 2.13.0 wheel cannot create these meshes. Soft-body support covers finite element meshes only.
 
 The `soft_gripper_lift` task uses an authored MJCF articulation and a tetrahedral object in the same UniSim `SceneCfg`. Its position-controlled gripper has three actuators, and the actor and critic observe joint state and all four soft nodes' positions and velocities. The reward measures the lowest point of the deformable object above the ground.
 
 Use a UniSim checkout with the coupled deformable adapters installed. From the UniLab checkout:
 
 ```bash
-uv sync --frozen --extra newton
-uv pip install --no-deps -e /path/to/unisim
+uv sync --frozen
+uv pip install -e "/path/to/unisim[newton]"
 uv run --no-sync train --algo ppo --task soft_gripper_lift --sim newton \
   algo.num_envs=2 algo.max_iterations=1
 ```

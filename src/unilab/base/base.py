@@ -85,20 +85,10 @@ class EnvCfg:
     ctrl_dt: float = 0.01
     render_spacing: float = 1.0
     render_offset_mode: str = "grid"
-    drake_backend_mode: str = "batch"
-    drake_nthread: int = 0
+    enable_diagnostics: bool = False
     enjade_sensors: dict[str, dict[str, Any]] | None = None
     enjade_sweeps: int | None = None
     enjade_solver_inner: int | None = None
-    # SuperDex native robots are resolved through the local asset hub registry.
-    # 0 selects affinity-aware native C++ scene batching.
-    superdex_num_workers: int = 0
-    # "batch" steps scenes on native SceneBatchExecutor workers; "serial" steps
-    # every scene on the environment thread for native debugger sessions.
-    superdex_execution_mode: str = "batch"
-    superdex_assets_root: Optional[str] = None
-    superdex_effort_limits: Optional[list[float]] = None
-    superdex_allow_contact_approximation: bool = False
     # MotrixSim constraint-solver iterations per step. The default of 3 keeps
     # task owners on the historical adapter-side budget: unisim-core 2.9.0
     # preserves the authored/imported ``<option iterations>`` when this is
@@ -141,21 +131,6 @@ class EnvCfg:
     libuipc_device_id: Optional[int] = None
     # Explicitly require the extended native device state and effort setters.
     libuipc_device_io: bool = False
-    # IsaacGym Preview 4 runs in an external Python 3.8 worker.
-    isaacgym_device_id: Optional[int] = None
-    isaacgym_worker_timeout_s: Optional[float] = None
-    # ``genesis`` owns one process-wide GPU session.  The explicit device id
-    # must be selected before ``gs.init`` so each data-parallel rank gets its
-    # own simulator device; ``None`` keeps Genesis' current/default device.
-    genesis_device_id: Optional[int] = None
-    # ``genesis`` drops the MJCF global <option> block at import (REPORT #1372
-    # §3.3), so integrator / constraint solver / friction cone / solver
-    # iterations must be explicit owner fields. ``None`` keeps the Genesis
-    # defaults; the backend validates the spellings fail-closed.
-    genesis_integrator: Optional[str] = None
-    genesis_constraint_solver: Optional[str] = None
-    genesis_friction_cone: Optional[str] = None
-    genesis_solver_iterations: Optional[int] = None
     # IsaacSim/IsaacLab runs in an external Python 3.11 worker. CUDA IPC and
     # material sharing are explicit because released UniSim versions may not
     # understand these constructor options.
@@ -190,6 +165,10 @@ class EnvCfg:
         """
         validate the config
         """
+        if not isinstance(self.enable_diagnostics, bool):
+            raise TypeError(
+                f"enable_diagnostics must be bool, got {type(self.enable_diagnostics).__name__}"
+            )
         if self.sim_dt > self.ctrl_dt:
             raise ValueError("sim_dt must be less than or equal to ctrl_dt")
         if self.fixed_model_variants is not None and not isinstance(
@@ -199,31 +178,6 @@ class EnvCfg:
                 "fixed_model_variants must be FixedModelVariantCatalogCfg or None, "
                 f"got {type(self.fixed_model_variants).__name__}"
             )
-        if (
-            isinstance(self.superdex_num_workers, bool)
-            or not isinstance(self.superdex_num_workers, int)
-            or self.superdex_num_workers < 0
-        ):
-            raise ValueError("superdex_num_workers must be an integer >= 0")
-        if self.superdex_execution_mode not in ("batch", "serial"):
-            raise ValueError("superdex_execution_mode must be 'batch' or 'serial'")
-        if self.superdex_assets_root is not None and (
-            not isinstance(self.superdex_assets_root, str) or not self.superdex_assets_root.strip()
-        ):
-            raise ValueError("superdex_assets_root must be a non-empty string or None")
-        if self.superdex_effort_limits is not None:
-            if not isinstance(self.superdex_effort_limits, list) or not self.superdex_effort_limits:
-                raise ValueError("superdex_effort_limits must be a non-empty list or None")
-            if any(
-                isinstance(value, bool)
-                or not isinstance(value, (int, float))
-                or not np.isfinite(value)
-                or value <= 0
-                for value in self.superdex_effort_limits
-            ):
-                raise ValueError("superdex_effort_limits must contain finite positive numbers")
-        if not isinstance(self.superdex_allow_contact_approximation, bool):
-            raise ValueError("superdex_allow_contact_approximation must be bool")
         for name, value in (
             ("mjwarp_nconmax", self.mjwarp_nconmax),
             ("mjwarp_njmax", self.mjwarp_njmax),
@@ -278,49 +232,6 @@ class EnvCfg:
         if not isinstance(self.newton_use_cuda_graph, bool):
             raise ValueError(
                 f"newton_use_cuda_graph must be bool, got {self.newton_use_cuda_graph!r}"
-            )
-        if self.isaacgym_device_id is not None and (
-            isinstance(self.isaacgym_device_id, bool)
-            or not isinstance(self.isaacgym_device_id, int)
-            or self.isaacgym_device_id < 0
-        ):
-            raise ValueError(
-                "isaacgym_device_id must be a non-negative integer or None, "
-                f"got {self.isaacgym_device_id!r}"
-            )
-        if self.isaacgym_worker_timeout_s is not None and (
-            not isinstance(self.isaacgym_worker_timeout_s, (int, float))
-            or isinstance(self.isaacgym_worker_timeout_s, bool)
-            or self.isaacgym_worker_timeout_s <= 0
-        ):
-            raise ValueError(
-                "isaacgym_worker_timeout_s must be a positive number or None, "
-                f"got {self.isaacgym_worker_timeout_s!r}"
-            )
-        if self.genesis_device_id is not None and (
-            isinstance(self.genesis_device_id, bool)
-            or not isinstance(self.genesis_device_id, int)
-            or self.genesis_device_id < 0
-        ):
-            raise ValueError(
-                "genesis_device_id must be a non-negative integer or None, "
-                f"got {self.genesis_device_id!r}"
-            )
-        for name, value in (
-            ("genesis_integrator", self.genesis_integrator),
-            ("genesis_constraint_solver", self.genesis_constraint_solver),
-            ("genesis_friction_cone", self.genesis_friction_cone),
-        ):
-            if value is not None and (not isinstance(value, str) or not value):
-                raise ValueError(f"{name} must be a non-empty string or None, got {value!r}")
-        if self.genesis_solver_iterations is not None and (
-            isinstance(self.genesis_solver_iterations, bool)
-            or not isinstance(self.genesis_solver_iterations, int)
-            or self.genesis_solver_iterations <= 0
-        ):
-            raise ValueError(
-                "genesis_solver_iterations must be a positive integer or None, "
-                f"got {self.genesis_solver_iterations!r}"
             )
         if self.isaacsim_device_id is not None and (
             isinstance(self.isaacsim_device_id, bool)
